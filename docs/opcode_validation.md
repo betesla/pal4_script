@@ -1,10 +1,6 @@
 # Opcode 全量核查（基于 csb.cpp）
 
 - 日期: 2026-03-04
-- 核查基准: `csb.cpp` 中 `CSB_VirtualMachine_Execute` 的 `switch(case 0x00..0x7A)`
-- 结果: `csb.cpp` 覆盖 123/123，`pal4script.csb_parser` 定义 123/123，`pal4script.script_simulator` 处理分支 123/123。
-- 语义测试: `tests/test_opcode_semantics.py` 对 123 opcode 执行稳定性 + 关键指令语义断言（内存读写、浮点除模零值、堆分配释放、字符串连接比较、校验和）已纳入自动测试。
-
 | Opcode | Parser名称 | 长度 | csb.cpp case | csb.cpp注释名 | VM分支 |
 |---|---|---:|---:|---|---:|
 | 0x00 | 栈指针增加 | 6 | Y | SP_ADD | Y |
