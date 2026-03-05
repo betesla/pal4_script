@@ -1,0 +1,2864 @@
+[
+  {
+    "script_func_id": -1,
+    "index": 0,
+    "api_name": "CSB_ScriptArray_Initialize",
+    "api_addr": "0x7f0dc0",
+    "confidence": "medium",
+    "source": "fnptr-name",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -2,
+    "index": 1,
+    "api_name": "CSB_ScriptArray_InitializeWithParam",
+    "api_addr": "0x7f1040",
+    "confidence": "medium",
+    "source": "fnptr-name",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -3,
+    "index": 2,
+    "api_name": "CSB_ScriptRef_AddRefWrapper",
+    "api_addr": "0x7f0da0",
+    "confidence": "medium",
+    "source": "fnptr-name",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -4,
+    "index": 3,
+    "api_name": "CSB_ScriptRef_ReleaseWrapper",
+    "api_addr": "0x7f0db0",
+    "confidence": "medium",
+    "source": "fnptr-name",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -5,
+    "index": 4,
+    "api_name": "CSB_ScriptArray_AccessElementWrapper",
+    "api_addr": "0x7f1090",
+    "confidence": "medium",
+    "source": "fnptr-name",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -6,
+    "index": 5,
+    "api_name": "CSB_ScriptArray_AccessElementByIndex",
+    "api_addr": "0x7f10a0",
+    "confidence": "medium",
+    "source": "fnptr-name",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -7,
+    "index": 6,
+    "api_name": "CSB_ScriptArray_AccessElementByIndex",
+    "api_addr": "0x7f10a0",
+    "confidence": "medium",
+    "source": "fnptr-name",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -8,
+    "index": 7,
+    "api_name": "CSB_StreamBuffer_GetBasePointer",
+    "api_addr": "0x7f10b0",
+    "confidence": "medium",
+    "source": "fnptr-name",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -9,
+    "index": 8,
+    "api_name": "CSB_ScriptArray_ResizeElementArray",
+    "api_addr": "0x7f10c0",
+    "confidence": "medium",
+    "source": "fnptr-name",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -10,
+    "index": 9,
+    "api_name": "CSB_ScriptError_GetStackParam",
+    "api_addr": "0x7f0740",
+    "confidence": "medium",
+    "source": "fnptr-name",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -11,
+    "index": 10,
+    "api_name": "CSB_ScriptRef_AddRefWrapper",
+    "api_addr": "0x7f0da0",
+    "confidence": "medium",
+    "source": "fnptr-name",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -12,
+    "index": 11,
+    "api_name": "CSB_ScriptRef_ReleaseWrapper",
+    "api_addr": "0x7f0db0",
+    "confidence": "medium",
+    "source": "fnptr-name",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -13,
+    "index": 12,
+    "api_name": "CSB_ScriptObject_CopyWrapper",
+    "api_addr": "0x7f0ac0",
+    "confidence": "medium",
+    "source": "fnptr-name",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -14,
+    "index": 13,
+    "api_name": "StringBuffer_PlacementNew",
+    "api_addr": "0x7e4420",
+    "confidence": "medium",
+    "source": "fnptr-name",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -15,
+    "index": 14,
+    "api_name": "StringBuffer_AddRef",
+    "api_addr": "0x7e15d0",
+    "confidence": "medium",
+    "source": "fnptr-name",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -16,
+    "index": 15,
+    "api_name": "StringBuffer_DecRef",
+    "api_addr": "0x7e15e0",
+    "confidence": "medium",
+    "source": "fnptr-name",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -17,
+    "index": 16,
+    "api_name": "StringBuffer_AssignWithCopy",
+    "api_addr": "0x7e1600",
+    "confidence": "medium",
+    "source": "fnptr-name",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -18,
+    "index": 17,
+    "api_name": "StringBuffer_Append",
+    "api_addr": "0x7e1740",
+    "confidence": "medium",
+    "source": "fnptr-name",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -19,
+    "index": 18,
+    "api_name": "StringBuffer_CreateWithCString",
+    "api_addr": "0x7e43b0",
+    "confidence": "medium",
+    "source": "fnptr-name",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -20,
+    "index": 19,
+    "api_name": "StringBuffer_Compare",
+    "api_addr": "0x7e4ab0",
+    "confidence": "medium",
+    "source": "fnptr-name",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -21,
+    "index": 20,
+    "api_name": "StringBuffer_CompareNotEqual",
+    "api_addr": "0x7e4b10",
+    "confidence": "medium",
+    "source": "fnptr-name",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -22,
+    "index": 21,
+    "api_name": "StringBuffer_CompareGreaterEqual",
+    "api_addr": "0x7e4b70",
+    "confidence": "medium",
+    "source": "fnptr-name",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -23,
+    "index": 22,
+    "api_name": "StringBuffer_CompareGreaterEqual2",
+    "api_addr": "0x7e4bd0",
+    "confidence": "medium",
+    "source": "fnptr-name",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -24,
+    "index": 23,
+    "api_name": "StringBuffer_CompareLess",
+    "api_addr": "0x7e4c30",
+    "confidence": "medium",
+    "source": "fnptr-name",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -25,
+    "index": 24,
+    "api_name": "StringBuffer_CompareLess2",
+    "api_addr": "0x7e4c90",
+    "confidence": "medium",
+    "source": "fnptr-name",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -26,
+    "index": 25,
+    "api_name": "StringBuffer_CreateFromRange",
+    "api_addr": "0x7e1850",
+    "confidence": "medium",
+    "source": "fnptr-name",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -27,
+    "index": 26,
+    "api_name": "StringBuffer_GetCharPointer",
+    "api_addr": "0x7e4300",
+    "confidence": "medium",
+    "source": "fnptr-name",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -28,
+    "index": 27,
+    "api_name": "StringBuffer_GetCharPointer",
+    "api_addr": "0x7e4300",
+    "confidence": "medium",
+    "source": "fnptr-name",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -29,
+    "index": 28,
+    "api_name": "tradeWindow_GetDataPtr",
+    "api_addr": "0x48c2d0",
+    "confidence": "medium",
+    "source": "fnptr-name",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -30,
+    "index": 29,
+    "api_name": "StringFormat_FromDouble",
+    "api_addr": "0x7e25d0",
+    "confidence": "medium",
+    "source": "fnptr-name",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -31,
+    "index": 30,
+    "api_name": "StringBuffer_AppendFromDouble",
+    "api_addr": "0x7e2e10",
+    "confidence": "medium",
+    "source": "fnptr-name",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -32,
+    "index": 31,
+    "api_name": "StringBuffer_CreateFromDouble",
+    "api_addr": "0x7e3740",
+    "confidence": "medium",
+    "source": "fnptr-name",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -33,
+    "index": 32,
+    "api_name": "StringBuffer_CreateFromDouble2",
+    "api_addr": "0x7e40a0",
+    "confidence": "medium",
+    "source": "fnptr-name",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -34,
+    "index": 33,
+    "api_name": "StringFormat_FromInt",
+    "api_addr": "0x7e2410",
+    "confidence": "medium",
+    "source": "fnptr-name",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -35,
+    "index": 34,
+    "api_name": "StringBuffer_AppendFromInt",
+    "api_addr": "0x7e2bf0",
+    "confidence": "medium",
+    "source": "fnptr-name",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -36,
+    "index": 35,
+    "api_name": "StringBuffer_CreateFromInt",
+    "api_addr": "0x7e34e0",
+    "confidence": "medium",
+    "source": "fnptr-name",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -37,
+    "index": 36,
+    "api_name": "StringBuffer_CreateFromInt2",
+    "api_addr": "0x7e3be0",
+    "confidence": "medium",
+    "source": "fnptr-name",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -38,
+    "index": 37,
+    "api_name": "StringFormat_FromUint",
+    "api_addr": "0x7e2250",
+    "confidence": "medium",
+    "source": "fnptr-name",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -39,
+    "index": 38,
+    "api_name": "StringBuffer_AppendFromUint",
+    "api_addr": "0x7e29d0",
+    "confidence": "medium",
+    "source": "fnptr-name",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -40,
+    "index": 39,
+    "api_name": "StringBuffer_CreateFromUint",
+    "api_addr": "0x7e3280",
+    "confidence": "medium",
+    "source": "fnptr-name",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -41,
+    "index": 40,
+    "api_name": "StringBuffer_CreateFromUint2",
+    "api_addr": "0x7e3e40",
+    "confidence": "medium",
+    "source": "fnptr-name",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -42,
+    "index": 41,
+    "api_name": "StringFormat_FromBits",
+    "api_addr": "0x7e2080",
+    "confidence": "medium",
+    "source": "fnptr-name",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -43,
+    "index": 42,
+    "api_name": "StringBuffer_AppendFromBits",
+    "api_addr": "0x7e2790",
+    "confidence": "medium",
+    "source": "fnptr-name",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -44,
+    "index": 43,
+    "api_name": "StringBuffer_CreateFromBits",
+    "api_addr": "0x7e3040",
+    "confidence": "medium",
+    "source": "fnptr-name",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -45,
+    "index": 44,
+    "api_name": "StringBuffer_CreateFromBits2",
+    "api_addr": "0x7e39a0",
+    "confidence": "medium",
+    "source": "fnptr-name",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -46,
+    "index": 45,
+    "api_name": "_abs",
+    "api_addr": "0x817657",
+    "confidence": "medium",
+    "source": "fnptr-name",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -47,
+    "index": 46,
+    "api_name": "_fabs",
+    "api_addr": "0x8175a2",
+    "confidence": "medium",
+    "source": "fnptr-name",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -48,
+    "index": 47,
+    "api_name": "scriptSqrtf",
+    "api_addr": "0x7e12e0",
+    "confidence": "medium",
+    "source": "fnptr-name",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -49,
+    "index": 48,
+    "api_name": "scriptSinf",
+    "api_addr": "0x7e12d0",
+    "confidence": "medium",
+    "source": "fnptr-name",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -50,
+    "index": 49,
+    "api_name": "scriptCosf",
+    "api_addr": "0x7e12c0",
+    "confidence": "medium",
+    "source": "fnptr-name",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -51,
+    "index": 50,
+    "api_name": "scriptAcosf",
+    "api_addr": "0x7e1290",
+    "confidence": "medium",
+    "source": "fnptr-name",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -52,
+    "index": 51,
+    "api_name": "scriptAsinf",
+    "api_addr": "0x7e12a0",
+    "confidence": "medium",
+    "source": "fnptr-name",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -53,
+    "index": 52,
+    "api_name": "scriptTanf",
+    "api_addr": "0x7e12f0",
+    "confidence": "medium",
+    "source": "fnptr-name",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -54,
+    "index": 53,
+    "api_name": "scriptAtanf",
+    "api_addr": "0x7e12b0",
+    "confidence": "medium",
+    "source": "fnptr-name",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -55,
+    "index": 54,
+    "api_name": "giIMMBegin",
+    "api_addr": "0x5d2fb0",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -56,
+    "index": 55,
+    "api_name": "giIMMEnd",
+    "api_addr": "0x5d2fc0",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -57,
+    "index": 56,
+    "api_name": "giNewGame",
+    "api_addr": "0x5d2fd0",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -58,
+    "index": 57,
+    "api_name": "giCameraCtrlYPR",
+    "api_addr": "0x5d3000",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -59,
+    "index": 58,
+    "api_name": "giCameraCtrlDist",
+    "api_addr": "0x5d3030",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -60,
+    "index": 59,
+    "api_name": "giCameraCtrlYPRD",
+    "api_addr": "0x5d3060",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -61,
+    "index": 60,
+    "api_name": "giCameraGetDist",
+    "api_addr": "0x5d30a0",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -62,
+    "index": 61,
+    "api_name": "giCameraGetYaw",
+    "api_addr": "0x5d30b0",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -63,
+    "index": 62,
+    "api_name": "giCameraGetPitch",
+    "api_addr": "0x5d30c0",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -64,
+    "index": 63,
+    "api_name": "giCameraGetRoll",
+    "api_addr": "0x5d30d0",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -65,
+    "index": 64,
+    "api_name": "giArenaLoad",
+    "api_addr": "0x5d30e0",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -66,
+    "index": 65,
+    "api_name": "giArenaReady",
+    "api_addr": "0x5d3320",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -67,
+    "index": 66,
+    "api_name": "giArenaReadyRestore",
+    "api_addr": "0x5d38c0",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -68,
+    "index": 67,
+    "api_name": "giArenaHint",
+    "api_addr": "0x5d38e0",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -69,
+    "index": 68,
+    "api_name": "giArenaComeFromHere",
+    "api_addr": "0x5d3910",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -70,
+    "index": 69,
+    "api_name": "giPlayerSetLeader",
+    "api_addr": "0x5d3a00",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -71,
+    "index": 70,
+    "api_name": "giPlayerSetVisible",
+    "api_addr": "0x5d3a20",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -72,
+    "index": 71,
+    "api_name": "giPlayerAttachCollision",
+    "api_addr": "0x5d3a80",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -73,
+    "index": 72,
+    "api_name": "giPlayerDetachCollision",
+    "api_addr": "0x5d3ad0",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -74,
+    "index": 73,
+    "api_name": "giPlayerLock",
+    "api_addr": "0x5d3b10",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -75,
+    "index": 74,
+    "api_name": "giPlayerUnLock",
+    "api_addr": "0x5d3b70",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -76,
+    "index": 75,
+    "api_name": "giSetNpcVisible",
+    "api_addr": "0x5d3bc0",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -77,
+    "index": 76,
+    "api_name": "giNpcCreate",
+    "api_addr": "0x5d3c20",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -78,
+    "index": 77,
+    "api_name": "giNpcDelete",
+    "api_addr": "0x5d3d20",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -79,
+    "index": 78,
+    "api_name": "giSystemExchange",
+    "api_addr": "0x5d3d80",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -80,
+    "index": 79,
+    "api_name": "giMonsterStopPursuit",
+    "api_addr": "0x5d3e10",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -81,
+    "index": 80,
+    "api_name": "giCameraSetMode",
+    "api_addr": "0x5d3e30",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -82,
+    "index": 81,
+    "api_name": "giGetGoodsOpenCondition",
+    "api_addr": "0x5d3ed0",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -83,
+    "index": 82,
+    "api_name": "giSetGoodsOpenCondition",
+    "api_addr": "0x5d3ee0",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -84,
+    "index": 83,
+    "api_name": "giNpcPauseBeh",
+    "api_addr": "0x5d3f00",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -85,
+    "index": 84,
+    "api_name": "giNpcResumeBeh",
+    "api_addr": "0x5d3f60",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -86,
+    "index": 85,
+    "api_name": "giOpenWeather",
+    "api_addr": "0x5d3fb0",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -87,
+    "index": 86,
+    "api_name": "giCloseWeather",
+    "api_addr": "0x5bcf90",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -88,
+    "index": 87,
+    "api_name": "giSetMinimapExpmode",
+    "api_addr": "0x5d3fd0",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -89,
+    "index": 88,
+    "api_name": "giGetRandnum",
+    "api_addr": "0x5d4000",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -90,
+    "index": 89,
+    "api_name": "giSetTempGameState",
+    "api_addr": "0x5d4020",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -91,
+    "index": 90,
+    "api_name": "giFlushTailYAngle",
+    "api_addr": "0x5d4050",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -92,
+    "index": 91,
+    "api_name": "giAddCombatMonster",
+    "api_addr": "0x5d4060",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -93,
+    "index": 92,
+    "api_name": "giConfigCombatParam",
+    "api_addr": "0x5d42c0",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -94,
+    "index": 93,
+    "api_name": "giConfigCombatBgm",
+    "api_addr": "0x5d4480",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -95,
+    "index": 94,
+    "api_name": "giConfigCombatCamera",
+    "api_addr": "0x5d4490",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -96,
+    "index": 95,
+    "api_name": "giStartCombat",
+    "api_addr": "0x5d44a0",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -97,
+    "index": 96,
+    "api_name": "giSetObjectVisible",
+    "api_addr": "0x5d4640",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -98,
+    "index": 97,
+    "api_name": "giAddProperty",
+    "api_addr": "0x5d46f0",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -99,
+    "index": 98,
+    "api_name": "giDelProperty",
+    "api_addr": "0x5d4820",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -100,
+    "index": 99,
+    "api_name": "giPlayerInTeam",
+    "api_addr": "0x5d4950",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -101,
+    "index": 100,
+    "api_name": "giPlayerOutTeam",
+    "api_addr": "0x5d4b60",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -102,
+    "index": 101,
+    "api_name": "giGOMTouch",
+    "api_addr": "0x5d4d50",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -103,
+    "index": 102,
+    "api_name": "giCameraSetCollide",
+    "api_addr": "0x5d4dd0",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -104,
+    "index": 103,
+    "api_name": "giCameraSeekToPlayer",
+    "api_addr": "0x5d4e40",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -105,
+    "index": 104,
+    "api_name": "giCameraAutoSeek",
+    "api_addr": "0x5d4ef0",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -106,
+    "index": 105,
+    "api_name": "giPlayerSetAttr",
+    "api_addr": "0x5d4f10",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -107,
+    "index": 106,
+    "api_name": "giPlayerGetLeader",
+    "api_addr": "0x5d5120",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -108,
+    "index": 107,
+    "api_name": "giSetPlayerLevel",
+    "api_addr": "0x5d5180",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -109,
+    "index": 108,
+    "api_name": "giAddPlayerEquip",
+    "api_addr": "0x5d5200",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -110,
+    "index": 109,
+    "api_name": "giOpenMovieFlag",
+    "api_addr": "0x5d5280",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -111,
+    "index": 110,
+    "api_name": "giAddQuestComplatePercentage",
+    "api_addr": "0x5d52c0",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -112,
+    "index": 111,
+    "api_name": "giAddEquipment",
+    "api_addr": "0x5d52f0",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -113,
+    "index": 112,
+    "api_name": "giPlayerCurrentSetVisible",
+    "api_addr": "0x5d5460",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -114,
+    "index": 113,
+    "api_name": "giSetFullHP",
+    "api_addr": "0x5d54c0",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -115,
+    "index": 114,
+    "api_name": "giSetFullMP",
+    "api_addr": "0x5d5510",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -116,
+    "index": 115,
+    "api_name": "giGetPlayerLevel",
+    "api_addr": "0x5d5560",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -117,
+    "index": 116,
+    "api_name": "giGotoLogo",
+    "api_addr": "0x5d5590",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -118,
+    "index": 117,
+    "api_name": "giPlayerUnHoldAct",
+    "api_addr": "0x5d55b0",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -119,
+    "index": 118,
+    "api_name": "giNpcUnHoldAct",
+    "api_addr": "0x5d55e0",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -120,
+    "index": 119,
+    "api_name": "giCameraSetDistOptEnable",
+    "api_addr": "0x5d5620",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -121,
+    "index": 120,
+    "api_name": "giMonsterSetHide",
+    "api_addr": "0x5d5640",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -122,
+    "index": 121,
+    "api_name": "giGameObjectSetResearch",
+    "api_addr": "0x5d5720",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -123,
+    "index": 122,
+    "api_name": "giSetPortrait",
+    "api_addr": "0x5d5760",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -124,
+    "index": 123,
+    "api_name": "giBGMConfigSetMusic",
+    "api_addr": "0x5d57a0",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -125,
+    "index": 124,
+    "api_name": "giBGMConfigIsInArea",
+    "api_addr": "0x5d57c0",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -126,
+    "index": 125,
+    "api_name": "giScriptMusicMute",
+    "api_addr": "0x5d57f0",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -127,
+    "index": 126,
+    "api_name": "giScriptMusicPlay",
+    "api_addr": "0x5d5810",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -128,
+    "index": 127,
+    "api_name": "giScriptMusicStop",
+    "api_addr": "0x5d5840",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -129,
+    "index": 128,
+    "api_name": "giArenaMusicStop",
+    "api_addr": "0x5d5860",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -130,
+    "index": 129,
+    "api_name": "giWorldMapSetState",
+    "api_addr": "0x5d5880",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -131,
+    "index": 130,
+    "api_name": "giGetPuzzleGameResult",
+    "api_addr": "0x5d5890",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -132,
+    "index": 131,
+    "api_name": "giAlwaysJump",
+    "api_addr": "0x5d58a0",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -133,
+    "index": 132,
+    "api_name": "gi2DSoundPlay",
+    "api_addr": "0x5d58c0",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -134,
+    "index": 133,
+    "api_name": "gi2DSoundStop",
+    "api_addr": "0x5d5a30",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -135,
+    "index": 134,
+    "api_name": "gi2DSoundStopID",
+    "api_addr": "0x5d5a60",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -136,
+    "index": 135,
+    "api_name": "giCGEffPlay",
+    "api_addr": "0x5d5a80",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -137,
+    "index": 136,
+    "api_name": "giCGEffStop",
+    "api_addr": "0x5d5aa0",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -138,
+    "index": 137,
+    "api_name": "giEffectPlay",
+    "api_addr": "0x5d5ab0",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -139,
+    "index": 138,
+    "api_name": "giEffectPlayWithPlayer",
+    "api_addr": "0x5d5b10",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -140,
+    "index": 139,
+    "api_name": "giEffectPlayWithCurrentPlayer",
+    "api_addr": "0x5d5b70",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -141,
+    "index": 140,
+    "api_name": "giEffectPlayWithNPC",
+    "api_addr": "0x5d5bd0",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -142,
+    "index": 141,
+    "api_name": "giEffectPlayWithOBJ",
+    "api_addr": "0x5d5c30",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -143,
+    "index": 142,
+    "api_name": "giEffectStopWithOBJ",
+    "api_addr": "0x5d5d20",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -144,
+    "index": 143,
+    "api_name": "giShowHint",
+    "api_addr": "0x5d5d80",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -145,
+    "index": 144,
+    "api_name": "giPlayerAddSkill",
+    "api_addr": "0x5d5f00",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -146,
+    "index": 145,
+    "api_name": "giMonsterSetVisible",
+    "api_addr": "0x5d6060",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -147,
+    "index": 146,
+    "api_name": "giPlayerRandomPosition",
+    "api_addr": "0x5d61a0",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -148,
+    "index": 147,
+    "api_name": "giPlayerCurrentRandomPosition",
+    "api_addr": "0x5d6400",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -149,
+    "index": 148,
+    "api_name": "giEventVolumeVisible",
+    "api_addr": "0x5d6670",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -150,
+    "index": 149,
+    "api_name": "giAllPlayerGarb2",
+    "api_addr": "0x5d66d0",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -151,
+    "index": 150,
+    "api_name": "giPlayerGarb2",
+    "api_addr": "0x5d68e0",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -152,
+    "index": 151,
+    "api_name": "giAllPlayerGarb1",
+    "api_addr": "0x5bcfa0",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -153,
+    "index": 152,
+    "api_name": "giPlayerGarb1",
+    "api_addr": "0x5d6aa0",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -154,
+    "index": 153,
+    "api_name": "giGetVisibleObject",
+    "api_addr": "0x5d6c70",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -155,
+    "index": 154,
+    "api_name": "giGetVisibleMonster",
+    "api_addr": "0x5d6cb0",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -156,
+    "index": 155,
+    "api_name": "giCheckPackProperty",
+    "api_addr": "0x5d6cf0",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -157,
+    "index": 156,
+    "api_name": "giGrantSystemUi",
+    "api_addr": "0x5d6d20",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -158,
+    "index": 157,
+    "api_name": "giOpenSystemUi",
+    "api_addr": "0x5d6d50",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -159,
+    "index": 158,
+    "api_name": "giGrantSmithSystem",
+    "api_addr": "0x5d6da0",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -160,
+    "index": 159,
+    "api_name": "giGrantMagicSystem",
+    "api_addr": "0x5d6e10",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -161,
+    "index": 160,
+    "api_name": "giCheckMagicMastered",
+    "api_addr": "0x5d6e50",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -162,
+    "index": 161,
+    "api_name": "giSelectDialogAddItem",
+    "api_addr": "0x5d6e90",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -163,
+    "index": 162,
+    "api_name": "giSelectDialogGetLastSelect",
+    "api_addr": "0x5d6eb0",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -164,
+    "index": 163,
+    "api_name": "giGOBAttachToPlayer",
+    "api_addr": "0x5d6ed0",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -165,
+    "index": 164,
+    "api_name": "giGOBAttachToCurrentPlayer",
+    "api_addr": "0x5d7010",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -166,
+    "index": 165,
+    "api_name": "giGOBDetachFromPlayer",
+    "api_addr": "0x5d7160",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -167,
+    "index": 166,
+    "api_name": "giGOBDetachFromCurrentPlayer",
+    "api_addr": "0x5d7180",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -168,
+    "index": 167,
+    "api_name": "giEffectAttachToPlayer",
+    "api_addr": "0x5d71b0",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -169,
+    "index": 168,
+    "api_name": "giEffectAttachToCurrentPlayer",
+    "api_addr": "0x5d7200",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -170,
+    "index": 169,
+    "api_name": "giEffectDetachFromPlayer",
+    "api_addr": "0x5d7260",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -171,
+    "index": 170,
+    "api_name": "giEffectDetachFromCurrentPlayer",
+    "api_addr": "0x5d7280",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -172,
+    "index": 171,
+    "api_name": "giEffectAttachToNpc",
+    "api_addr": "0x5d72b0",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -173,
+    "index": 172,
+    "api_name": "giEffectDetachFromNpc",
+    "api_addr": "0x5d7310",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -174,
+    "index": 173,
+    "api_name": "giGOBAttachToNpc",
+    "api_addr": "0x5d7340",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -175,
+    "index": 174,
+    "api_name": "giGOBDetachFromNPC",
+    "api_addr": "0x5d7490",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -176,
+    "index": 175,
+    "api_name": "giGOBSetPosition",
+    "api_addr": "0x5d74c0",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -177,
+    "index": 176,
+    "api_name": "giScriptClearCTXButCurrent",
+    "api_addr": "0x5d7510",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -178,
+    "index": 177,
+    "api_name": "giAddMoney",
+    "api_addr": "0x5d7530",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -179,
+    "index": 178,
+    "api_name": "giPayMoney",
+    "api_addr": "0x5d7620",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -180,
+    "index": 179,
+    "api_name": "giHideGASkillObject",
+    "api_addr": "0x5d7700",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -181,
+    "index": 180,
+    "api_name": "giShowSignpost",
+    "api_addr": "0x5d7710",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -182,
+    "index": 181,
+    "api_name": "giPlayerSetEmotion",
+    "api_addr": "0x5d7720",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -183,
+    "index": 182,
+    "api_name": "giPlayerResetEmotion",
+    "api_addr": "0x5d7750",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -184,
+    "index": 183,
+    "api_name": "giPlayerCurrentSetEmotion",
+    "api_addr": "0x5d7770",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -185,
+    "index": 184,
+    "api_name": "giPlayerCurrentResetEmotion",
+    "api_addr": "0x5d77b0",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -186,
+    "index": 185,
+    "api_name": "giLINGSHALegsInjured",
+    "api_addr": "0x5d77e0",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -187,
+    "index": 186,
+    "api_name": "giLINGSHALegsHealing",
+    "api_addr": "0x5d7810",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -188,
+    "index": 187,
+    "api_name": "giNpcSetEmotion",
+    "api_addr": "0x5d7830",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -189,
+    "index": 188,
+    "api_name": "giNpcResetEmotion",
+    "api_addr": "0x5d7870",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -190,
+    "index": 189,
+    "api_name": "giGetPropertyNumb",
+    "api_addr": "0x5d78a0",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -191,
+    "index": 190,
+    "api_name": "giPlayerCurrentGetPosX",
+    "api_addr": "0x5d78c0",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -192,
+    "index": 191,
+    "api_name": "giPlayerCurrentGetPosY",
+    "api_addr": "0x5d78f0",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -193,
+    "index": 192,
+    "api_name": "giPlayerCurrentGetPosZ",
+    "api_addr": "0x5d7920",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -194,
+    "index": 193,
+    "api_name": "giArenaGetName",
+    "api_addr": "0x5d7950",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -195,
+    "index": 194,
+    "api_name": "giArenaGetArea",
+    "api_addr": "0x5d7a20",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -196,
+    "index": 195,
+    "api_name": "giArenaSkillEnable",
+    "api_addr": "0x5d7af0",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -197,
+    "index": 196,
+    "api_name": "giShowInnDialog",
+    "api_addr": "0x5d7b10",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -198,
+    "index": 197,
+    "api_name": "giGetInnDialogResult",
+    "api_addr": "0x5d7c60",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -199,
+    "index": 198,
+    "api_name": "giPlayerTakeARest",
+    "api_addr": "0x5d7c70",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -200,
+    "index": 199,
+    "api_name": "giIsNightTime",
+    "api_addr": "0x5d7ce0",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -201,
+    "index": 200,
+    "api_name": "giPlayerSetPosRot",
+    "api_addr": "0x5d7d90",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -202,
+    "index": 201,
+    "api_name": "giPlayerSetPosRot",
+    "api_addr": "0x5d7e00",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -203,
+    "index": 202,
+    "api_name": "giStartUiTimer",
+    "api_addr": "0x5d7e80",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -204,
+    "index": 203,
+    "api_name": "giPlayerForbidenSkill",
+    "api_addr": "0x5d7f90",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -205,
+    "index": 204,
+    "api_name": "giGetMoney",
+    "api_addr": "0x5d7fc0",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -206,
+    "index": 205,
+    "api_name": "giSelectDialogSetDefaultSelect",
+    "api_addr": "0x5d7fd0",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -207,
+    "index": 206,
+    "api_name": "giShowQuestDialog",
+    "api_addr": "0x5d7ff0",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -208,
+    "index": 207,
+    "api_name": "giGetQuestDialogResult",
+    "api_addr": "0x5d8130",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -209,
+    "index": 208,
+    "api_name": "giResetPlayerToJumpStart",
+    "api_addr": "0x5d8140",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -210,
+    "index": 209,
+    "api_name": "giGOBReset",
+    "api_addr": "0x5d8150",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -211,
+    "index": 210,
+    "api_name": "giCheckEquipInInventory",
+    "api_addr": "0x5d8180",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -212,
+    "index": 211,
+    "api_name": "giRemoveEquipment",
+    "api_addr": "0x5d8240",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -213,
+    "index": 212,
+    "api_name": "giAddPrescription",
+    "api_addr": "0x5d8420",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -214,
+    "index": 213,
+    "api_name": "giEnableShadow",
+    "api_addr": "0x5d8590",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -215,
+    "index": 214,
+    "api_name": "giAddRoundTimes",
+    "api_addr": "0x5d85f0",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -216,
+    "index": 215,
+    "api_name": "giTimeScript",
+    "api_addr": "0x5d8610",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -217,
+    "index": 216,
+    "api_name": "giTimeScriptTerminate",
+    "api_addr": "0x5d8640",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -218,
+    "index": 217,
+    "api_name": "giConfigCombatGroundCamera",
+    "api_addr": "0x5d8650",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -219,
+    "index": 218,
+    "api_name": "giAddPlayerFavor",
+    "api_addr": "0x5d8670",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -220,
+    "index": 219,
+    "api_name": "giGetPalTestResult",
+    "api_addr": "0x5d86e0",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -221,
+    "index": 220,
+    "api_name": "giSetMinimapLevel",
+    "api_addr": "0x5d8710",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -222,
+    "index": 221,
+    "api_name": "giPetShow",
+    "api_addr": "0x5d8760",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -223,
+    "index": 222,
+    "api_name": "giNpcAttachEffect",
+    "api_addr": "0x5d8820",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -224,
+    "index": 223,
+    "api_name": "giNpcDetachEffect",
+    "api_addr": "0x5d8870",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -225,
+    "index": 224,
+    "api_name": "giMstAttachEffect",
+    "api_addr": "0x5d88a0",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -226,
+    "index": 225,
+    "api_name": "giMstDetachEffect",
+    "api_addr": "0x5d88f0",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -227,
+    "index": 226,
+    "api_name": "giPlayerHookEffect",
+    "api_addr": "0x5d8920",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -228,
+    "index": 227,
+    "api_name": "giPlayerDetachEffect",
+    "api_addr": "0x5d8960",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -229,
+    "index": 228,
+    "api_name": "giCommonDialogGetLastSelect",
+    "api_addr": "0x5d8980",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -230,
+    "index": 229,
+    "api_name": "giConfigCombatVipMonster",
+    "api_addr": "0x5d89a0",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -231,
+    "index": 230,
+    "api_name": "giEnableSTS",
+    "api_addr": "0x5d8b40",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -232,
+    "index": 231,
+    "api_name": "giClearUiTimer",
+    "api_addr": "0x5d8b60",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -233,
+    "index": 232,
+    "api_name": "giPauseUiTimer",
+    "api_addr": "0x5d8b70",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -234,
+    "index": 233,
+    "api_name": "giResumeUiTimer",
+    "api_addr": "0x5d8b80",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -235,
+    "index": 234,
+    "api_name": "giSetFullRage",
+    "api_addr": "0x5d8b90",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -236,
+    "index": 235,
+    "api_name": "giUiTimerGetSaveData",
+    "api_addr": "0x5d8bd0",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -237,
+    "index": 236,
+    "api_name": "giScriptMusicPause",
+    "api_addr": "0x5d8be0",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -238,
+    "index": 237,
+    "api_name": "giScriptMusicResume",
+    "api_addr": "0x5d8bf0",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -239,
+    "index": 238,
+    "api_name": "giWait",
+    "api_addr": "0x5dfa30",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -240,
+    "index": 239,
+    "api_name": "giTalk",
+    "api_addr": "0x5dfb10",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -241,
+    "index": 240,
+    "api_name": "giRandTalkPush",
+    "api_addr": "0x5dfd30",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -242,
+    "index": 241,
+    "api_name": "giRandTalk",
+    "api_addr": "0x5dfee0",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -243,
+    "index": 242,
+    "api_name": "giRandTalkRelease",
+    "api_addr": "0x5dffc0",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -244,
+    "index": 243,
+    "api_name": "giTalkWait",
+    "api_addr": "0x5e0070",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -245,
+    "index": 244,
+    "api_name": "giPlayerDoAction",
+    "api_addr": "0x5e0100",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -246,
+    "index": 245,
+    "api_name": "giPlayerEndAction",
+    "api_addr": "0x5e0440",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -247,
+    "index": 246,
+    "api_name": "giPlayerCurrentDoAction",
+    "api_addr": "0x5e0570",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -248,
+    "index": 247,
+    "api_name": "giPlayerCurrentEndAction",
+    "api_addr": "0x5e07f0",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -249,
+    "index": 248,
+    "api_name": "giPlayerSetPos",
+    "api_addr": "0x5e08b0",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -250,
+    "index": 249,
+    "api_name": "giPlayerCurrentSetPos",
+    "api_addr": "0x5e0b10",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -251,
+    "index": 250,
+    "api_name": "giPlayerSetRot",
+    "api_addr": "0x5e0d50",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -252,
+    "index": 251,
+    "api_name": "giPlayerSetAng",
+    "api_addr": "0x5e1030",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -253,
+    "index": 252,
+    "api_name": "giPlayerCurrentSetAng",
+    "api_addr": "0x5e11f0",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -254,
+    "index": 253,
+    "api_name": "giPlayerFaceToPlayer",
+    "api_addr": "0x5e1730",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -255,
+    "index": 254,
+    "api_name": "giPlayerSetDir",
+    "api_addr": "0x5e13c0",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -256,
+    "index": 255,
+    "api_name": "giPlayerFaceToNpc",
+    "api_addr": "0x5e19f0",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -257,
+    "index": 256,
+    "api_name": "giPlayerWalkTo",
+    "api_addr": "0x5e1cc0",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -258,
+    "index": 257,
+    "api_name": "giPlayerRunTo",
+    "api_addr": "0x5e1fe0",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -259,
+    "index": 258,
+    "api_name": "giPlayerCurrentWalkTo",
+    "api_addr": "0x5e2280",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -260,
+    "index": 259,
+    "api_name": "giPlayerBackTo",
+    "api_addr": "0x5e2520",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -261,
+    "index": 260,
+    "api_name": "giPlayerBlendOut",
+    "api_addr": "0x5e3010",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -262,
+    "index": 261,
+    "api_name": "giPlayerBlendIn",
+    "api_addr": "0x5e31f0",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -263,
+    "index": 262,
+    "api_name": "giPlayerFaceToCurrentPlayer",
+    "api_addr": "0x5e4be0",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -264,
+    "index": 263,
+    "api_name": "giCurrentPlayerFaceToNpc",
+    "api_addr": "0x5e4eb0",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -265,
+    "index": 264,
+    "api_name": "giPlayerDoActionRepeat",
+    "api_addr": "0x5e5bf0",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -266,
+    "index": 265,
+    "api_name": "giPlayerEndActionRepeat",
+    "api_addr": "0x5e5e50",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -267,
+    "index": 266,
+    "api_name": "giPlayerEndMove",
+    "api_addr": "0x5e61c0",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -268,
+    "index": 267,
+    "api_name": "giCurrentPlayerEndMove",
+    "api_addr": "0x5e6350",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -269,
+    "index": 268,
+    "api_name": "giNpcWalkTo",
+    "api_addr": "0x5e27e0",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -270,
+    "index": 269,
+    "api_name": "giNpcRunTo",
+    "api_addr": "0x5e2a90",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -271,
+    "index": 270,
+    "api_name": "giNpcBackTo",
+    "api_addr": "0x5e2d40",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -272,
+    "index": 271,
+    "api_name": "giNpcDoAction",
+    "api_addr": "0x5e3340",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -273,
+    "index": 272,
+    "api_name": "giNpcEndAction",
+    "api_addr": "0x5e3540",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -274,
+    "index": 273,
+    "api_name": "giNpcSetPos",
+    "api_addr": "0x5e3600",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -275,
+    "index": 274,
+    "api_name": "giNpcSetRot",
+    "api_addr": "0x5e37f0",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -276,
+    "index": 275,
+    "api_name": "giNpcSetDir",
+    "api_addr": "0x5e3ae0",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -277,
+    "index": 276,
+    "api_name": "giNpcFaceToNpc",
+    "api_addr": "0x5e3d60",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -278,
+    "index": 277,
+    "api_name": "giNpcFaceToPlayer",
+    "api_addr": "0x5e4050",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -279,
+    "index": 278,
+    "api_name": "giNpcBlendOut",
+    "api_addr": "0x5e4330",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -280,
+    "index": 279,
+    "api_name": "giNpcBlendIn",
+    "api_addr": "0x5e4520",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -281,
+    "index": 280,
+    "api_name": "giNpcFaceToCurrentPlayer",
+    "api_addr": "0x5e51a0",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -282,
+    "index": 281,
+    "api_name": "giNpcResetDir",
+    "api_addr": "0x5e5950",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -283,
+    "index": 282,
+    "api_name": "giNpcDoActionRepeat",
+    "api_addr": "0x5e5f10",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -284,
+    "index": 283,
+    "api_name": "giNpcEndActionRepeat",
+    "api_addr": "0x5e6100",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -285,
+    "index": 284,
+    "api_name": "giNpcEndMove",
+    "api_addr": "0x5e64f0",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -286,
+    "index": 285,
+    "api_name": "giNpcSetAng",
+    "api_addr": "0x5e6980",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -287,
+    "index": 286,
+    "api_name": "giCameraPrepare",
+    "api_addr": "0x5e4660",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -288,
+    "index": 287,
+    "api_name": "giCameraRunSingle",
+    "api_addr": "0x5e46b0",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -289,
+    "index": 288,
+    "api_name": "giCameraRunCircle",
+    "api_addr": "0x5e48f0",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -290,
+    "index": 289,
+    "api_name": "giCameraWait",
+    "api_addr": "0x5e4b20",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -291,
+    "index": 290,
+    "api_name": "giFlashOutBlack",
+    "api_addr": "0x5e5490",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -292,
+    "index": 291,
+    "api_name": "giFlashInBlack",
+    "api_addr": "0x5e5570",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -293,
+    "index": 292,
+    "api_name": "giFlashOutWhite",
+    "api_addr": "0x5e5630",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -294,
+    "index": 293,
+    "api_name": "giFlashInWhite",
+    "api_addr": "0x5e5700",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -295,
+    "index": 294,
+    "api_name": "giFlashOutRed",
+    "api_addr": "0x5e57c0",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -296,
+    "index": 295,
+    "api_name": "giFlashInRed",
+    "api_addr": "0x5e5890",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -297,
+    "index": 296,
+    "api_name": "giPlayMovie",
+    "api_addr": "0x5e66a0",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -298,
+    "index": 297,
+    "api_name": "giObjectDoAction",
+    "api_addr": "0x5e6b60",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -299,
+    "index": 298,
+    "api_name": "giStartTradeSystem",
+    "api_addr": "0x5e6e40",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -300,
+    "index": 299,
+    "api_name": "giStartPuzzleGame",
+    "api_addr": "0x5e6f30",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -301,
+    "index": 300,
+    "api_name": "giStartJigsawGame",
+    "api_addr": "0x5e7100",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -302,
+    "index": 301,
+    "api_name": "giOBJBlendOut",
+    "api_addr": "0x5e72e0",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -303,
+    "index": 302,
+    "api_name": "giOBJBlendIn",
+    "api_addr": "0x5e7500",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -304,
+    "index": 303,
+    "api_name": "giMSTBlendOut",
+    "api_addr": "0x5e76c0",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -305,
+    "index": 304,
+    "api_name": "giMSTBlendIn",
+    "api_addr": "0x5e78b0",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -306,
+    "index": 305,
+    "api_name": "giShowCommonDialog",
+    "api_addr": "0x5e7a30",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -307,
+    "index": 306,
+    "api_name": "giShowSelectDialog",
+    "api_addr": "0x5e7b20",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -308,
+    "index": 307,
+    "api_name": "giGOBMovment",
+    "api_addr": "0x5e7cf0",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -309,
+    "index": 308,
+    "api_name": "giShowTutorial",
+    "api_addr": "0x5e7f90",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -310,
+    "index": 309,
+    "api_name": "giShowWorldMap",
+    "api_addr": "0x5e8060",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -311,
+    "index": 310,
+    "api_name": "giGOBScale",
+    "api_addr": "0x5e8160",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -312,
+    "index": 311,
+    "api_name": "giPlayerCurrentFaceToGOB",
+    "api_addr": "0x5e8310",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -313,
+    "index": 312,
+    "api_name": "giPlayerCurrentMovment",
+    "api_addr": "0x5e8600",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -314,
+    "index": 313,
+    "api_name": "giShowPoetry",
+    "api_addr": "0x5e8800",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -315,
+    "index": 314,
+    "api_name": "giNPCFlyTo",
+    "api_addr": "0x5e88b0",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -316,
+    "index": 315,
+    "api_name": "giGotoLogoWait",
+    "api_addr": "0x5e8c10",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -317,
+    "index": 316,
+    "api_name": "giShowCommonDialogInSelectMode",
+    "api_addr": "0x5e8d00",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  },
+  {
+    "script_func_id": -318,
+    "index": 317,
+    "api_name": "giPlayMovieFinal",
+    "api_addr": "0x5e8dc0",
+    "confidence": "high",
+    "source": "runtime-string",
+    "note": "runtime extraction with launch.exe paused at breakpoint"
+  }
+]
