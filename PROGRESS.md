@@ -1,0 +1,453 @@
+## 本文档是手动记录进度
+
+- 下次重开会话优先阅读：
+  - [docs/session_handoff_20260326.md](/I:/PAL4/projects/pal4_script_parser/docs/session_handoff_20260326.md)
+  - [docs/session_handoff_20260329_real_compile.md](/I:/PAL4/projects/pal4_script_parser/docs/session_handoff_20260329_real_compile.md)
+
+- 第一步是严格确保csb文件的结构解析正确
+- 2026-03-25：`probe` / `csb` 结构解析已从超大 header-only 形式整理为 `src/include/pal4/csb_format.h` + `src/src/csb_format.cpp`，后续可在不触碰执行器主线的前提下继续对齐 `csb.cpp`
+- 2026-03-25：当前基线回归命令为 `.\build_gcc.ps1` + `.\tests\validate_all_csb.ps1`
+- 2026-03-25：下一步优先项是继续把 `csbTypeInfoRead` 与 VM 长度表的剩余命名/语义按 IDA 证据补齐，并保持 37 个 `csb` 结构校验全绿
+- 2026-03-26：`tests/validate_all_csb.ps1` 现在会同时校验 `SUMMARY.md`、`summary.json` 与 `LATEST_RUN.txt` 的落盘和指针一致性，避免只看 `probe` 成功但忽略报告输出异常
+- 2026-03-26：函数表入口定位已切换为严格按 `complex_function_records` 顺序建表，`entry_offset` 直接取各记录内部 `bytecode_vm_bytes` 长度字段后的真实字节码起点；移除了扫描式启发式入口定位
+- 2026-03-26：`csbTypeInfoRead` 的分支字节布局和 `dword_86C350` 的完整 256 项长度表已由 IDA 闭环，新增 `vm-opcode-lengths` CLI 与 `tests/validate_vm_opcode_lengths.ps1` 锁定这组事实
+- 2026-03-26：`csbComplexDataTypeRead` 中 `+0x58/+0x5C/+0x60` 与 `+0x70` 已补齐到结构语义；当前唯一未命名字段只剩 `+0x38`
+- 2026-03-26：`complex_function_records` 上的 `+0x38` 现已确认是函数槽位索引，样本中稳定为 `0..N-1`；结构级闭环完成
+- 2026-03-26：已按 IDA 反编译链路纠偏：`launch.exe` 中包含 `CSB_TokenParser / CSB_ScriptBuilder / CSB_NameResolver` 这套自定义脚本编译前端，原始源码语言不是 C#；仓库里的 `.approx.cs` 仅是近似源码中间表示
+- 2026-03-26：已把“用户真实目标 = 还原为 PAL4 原生脚本格式的结构正确、可再次编译近似源码”和本轮编译链细化证据补入 [docs/session_handoff_20260326.md](/I:/PAL4/projects/pal4_script_parser/docs/session_handoff_20260326.md) 与 [docs/ida_foundings.md](/I:/PAL4/projects/pal4_script_parser/docs/ida_foundings.md)，供下次重开会话直接续上
+- 2026-03-27：已核对 `I:\Games\PAL4_game\pal4_geminicli\syntax_results\*.script.cs`，确认 PAL4 自定义脚本表层至少支持 `[Section]`、基本类型声明、`if/else`、`while`、`for`、`switch/case`、`return`
+- 2026-03-27：`decompile_csb.py` 新增 `--format pal4-outline`，会输出保守的 PAL4 段落式反编译研究稿；同时把 runtime 事件里的 `stack_snapshot` 语义显式暴露出来，避免再把 `run` 事件中的栈快照误当成源码实参
+- 2026-03-27：新增 [docs/decompile_research.md](/I:/PAL4/projects/pal4_script_parser/docs/decompile_research.md)，把本轮语法样本证据、`stack_snapshot` 语义纠偏和 `pal4-outline` 的边界整理成仓库内文档
+- 2026-03-27：新增 `tools/extract_native_signatures.py` 并从 `launch.exe` 字符串生成 `spec/native_api_signatures.json`；当前已可直接利用真实 GI 签名约束参数个数和类型
+- 2026-03-27：`pal4-outline` 现已能在 `datas/script.csb / NewGame` 上恢复出一批源码级调用，包括 `giFlashOutBlack(0.1, true, true)`、`giPlayMovie("1A.bik")`、`giPlayMovie("Pal4A.bik")`、`giOpenMovieFlag(0)`、`giArenaLoad("", "Q01", "N01", true)`
+- 2026-03-27：新增 `pal4-near-source` 输出格式与 `tests/smoke_pal4_near_source.ps1`；`script.csb / NewGame` 现已可折叠掉字符串构造/资源释放 lowering，直接生成更接近真实源码的近似脚本块
+- 2026-03-27：已修正 `parse_csb_string_table()` 为按结构读取 `blob_records`，不再扫尾猜字符串；`M01.csb` 的运行时字符串表从误判的 1 项恢复到 814 项，`func2001` / `M01.near.cs` 的字符串参数与对白恢复质量显著提升
+- 2026-03-27：用户进一步明确 `giTalk` 近似源码暂时不要交换顺序，保持原始字符串顺序并让数字文本放后面；当前输出形式为 `giTalk("云天河：...", "40029")`
+- 2026-03-27：新增 `pal4-cfg` 输出格式与 `tests/smoke_pal4_cfg.ps1`；当前已能对 `M01_1_init` 识别出 3 个 `if` + 1 个 `if_else` 候选，对 `func2001` 识别出入口 `if` 候选，控制流恢复开始转向 CFG 级证据
+- 2026-03-27：控制流恢复已进入“条件表达式恢复”阶段；`pal4-cfg` 与 near-source 注释中现已能给出 `global[-1] != 10300`、`global[-1] < 11100` 这类条件文本，而不只是裸跳转偏移
+- 2026-03-27：新增 `pal4-structured` 输出格式与 `tests/smoke_pal4_structured.ps1`；当前已能把 `M01_1_init` 的简单 diamond 结构折叠成真正的 `if / if_else`，也能把 `func2001` 的入口条件折叠成结构化 `if`
+- 2026-03-27：已根据 IDA 证据把 `global[-1]` 命名为 `global_mvar`；依据是 `scriptInitializeGlobalVariables` 注册的 `int global_mvar`、`setGlobalVar` 写入的 `dword_90DEC0`，以及 `GameSystem_InitializeCoreSystems` 将 `&dword_90DEC0` 作为外部变量集合第一项插入
+- 2026-03-27：已补证“脚本内函数调用”的真实写法：IDA 显示调用表达式会按普通标识符走 `CSB_CompilerEngine_ProcessFunctionDeclaration -> csbResolveMethodOverload`，而当前 `I:\Games\PAL4_game\gamedata\editData\script\Q01.cs` 中的 `func2001();` 也已随剧情实际执行；因此 `CALL_SCRIPT` 的近源码形态应优先视为普通 `funcXXXX();`，不是特殊关键字
+- 2026-03-27：新增 [spec/native_api_semantics.json](/I:/PAL4/projects/pal4_script_parser/spec/native_api_semantics.json)，`near-source` / `structured` 输出现在会为常见 `gi*` 调用附带中文语义注释；其中一批注释不是按名字猜，而是直接根据注册 wrapper 绑定的 IDA 回调名补证据，例如 `giArenaReadyRestore -> Game_ConditionalMainLoopEntry`、`giPlayerUnHoldAct -> Player_ClearEffects`、`giCurrentPlayerFaceToNpc -> CurrentPlayer_FaceToNpc`
+- 2026-03-27：新增 [report_native_api_semantics_coverage.py](/I:/PAL4/projects/pal4_script_parser/tools/report_native_api_semantics_coverage.py) 与 [native_api_semantics.md](/I:/PAL4/projects/pal4_script_parser/docs/native_api_semantics.md)；当前覆盖率已提升到 `263 / 263` 个有签名的 `gi*`，而“当前结构化脚本实际使用但仍缺语义注释”的缺口已降到 `0` 个
+- 2026-03-27：`probe` 现在会为 `complex_records` 额外输出 `primary_type_summary / extra_type_summaries`；`decompile_csb.py` 会在 typed 函数上追加 `typed_typeinfo_hints / prototype_hint`，并在 typed 调用点输出 `typed_call_preview` 或直接恢复成 typed 调用。当前已确认：
+  - `Q02_Q02_init -> LL_001(/* int */ global_mvar)`
+  - `M15 / func7022 -> func7021(1, 0, -1, -1, ...)`
+  - `M15 / func7021` 已可结构化输出为 `void func7021(int arg0, ... int arg9)`，且函数体中的参数槽位访问会自动别名成 `arg0 / arg1 / ...`
+  当前已观察到的 typed 记录摘要：
+  - `M01 / LL_001 -> primary=void ; extras=[int]`
+  - `M10 / func7006 -> primary=array<string> ; extras=[int]`
+  - `M15 / func7021 -> primary=void ; extras=[int x10]`
+  这为下一步继续恢复 non-void typed script function 的返回值和真实调用语义提供了直接证据
+- 2026-03-27：新增 `pal4-stateflow` 输出格式与 `tests/smoke_pal4_stateflow.ps1`；当前已能自动汇总 `global_mvar` 的比较点与赋值点，并把 near-source 中的 `global_mvar` 写入从注释升级成真实赋值语句
+- 2026-03-27：已接入 [db/Pal4db.json](/I:/PAL4/projects/pal4_script_parser/db/Pal4db.json) 的 `Mission / Story / StoryDesc` 数据；`global_mvar` 的条件和状态流现在可以自动附带剧情码标签，例如 `10300 -> 序章 / 1-2-1.沉溪猎猪 / 进洞抓山猪 / 晚起祭父`
+- 2026-03-27：loop 结构继续提升：`func9001` 现已可直接输出为 `while (local_3 <= 99)`；`func2004` 这类调用型 loop 也可恢复成 `while (!(giCheckMagicMastered())) { ... }`
+- 2026-03-27：`switch / case` 开始落地；`Q06 / func1083` 现已可结构化恢复为 `switch (local_2) { case 0..3 ... default ... }`
+- 2026-03-27：已结合 `datas/Q01` 与 IDA 补证场景资源使用链：
+  - `GameObjs.gob` 由 `sub_5A77C0` 读取，随后逐对象进入 `Object_ProcessContextAndInitialize(...)`
+  - `Object_InitializeAndProcess_Extended` 会在对象装配期调用 `PKFileManager_AddAndProcessScript*`
+  - `Object_ProcessConfigAndInitialize` 直接消费 `PAL4-GameObject-object-research-num / object-hide / object-hint / object-camera-collide` 等字段
+  - `npcInfo.npc` 由 `loadNpcInfo` 读取并落成 `NPCINFO_Behavior / NPCINFO_BufferCache`
+  - `.cam` 由 `initializeCameraData` 初始化为 `ScriptCameraLocalDataCache`
+  - 事件体管理器 `palEventVolumnMgr` 已由 IDA 单例注册链补证，`giEventVolumeVisible(...)` 绑定到底层 `Object_ToggleScript`
+- 2026-03-27：继续推进 non-void typed script function 恢复：
+  - `near-source` / `structured` 现已支持 typed 函数的“稳定局部别名”替换，只对 typed 函数生效，避免污染普通控制流恢复
+  - `M10 / func7006` 当前已可把一部分条件从槽位局部量恢复成参数派生表达式：
+    - `local_2 -> (arg0 % 10)`
+    - `local_1 -> (arg0 / 10)`
+  - 当前 `func7006` 的结构化结果已提升为：
+    - `if ((arg0 / 10) > 9)`
+    - `if ((arg0 % 10) > 9)`
+    - `if ((arg0 / 10) != 0)`
+    - `if ((arg0 / 10) != 1)`
+  - `tests/smoke_pal4_structured.ps1` 已补上 `func7006` 断言并重新通过；`tests/smoke_pal4_near_source.ps1` 也保持通过
+- 2026-03-27：已继续把 string helper lowering 提升回源码级表达式：
+  - 依据 `scriptEngineRegisterStringFunctions` 与 `StringBuffer_AssignWithCopy / StringBuffer_Append` 的 IDA 证据，`decompile_csb.py` 现在会把一部分字符串缓冲区赋值/追加操作提升成局部字符串表达式
+  - `M10 / func7002` 的 near-source 当前已能恢复出：
+    - `local_7 = "酒仙翁：还少" + func7006(local_6) + "坛酒。";`
+    - `local_9 = "酒仙翁：还少" + func7006(local_6) + "坛酒。";`
+  - `tests/smoke_pal4_near_source.ps1` 已新增对应断言并通过
+- 2026-03-27：已把字符串表达式继续推进到 `giTalk(...)` 调用点：
+  - `format_symbolic_value()` 现在允许 `string_expr / script_call` 这类已恢复源码表达式直接作为 `string` 形参输出，而不再退化成 `/* string */`
+  - `giTalk` 在“参数个数已对齐但仍含占位符”时，会继续回退到最近字符串局部量做保守恢复
+  - `M10 / func7002` 的第一条对白调用现在可恢复为：
+    - `giTalk("酒仙翁：还少" + func7006(local_6) + "坛酒。", "");`
+- 2026-03-27：non-void typed 返回值恢复继续向前推进：
+  - 已把 `0x6F`（保存局部到寄存器并清零）接回符号态，作为 non-void typed 函数返回值通路的一部分
+  - 已把 `StringBuffer_CreateFromRange` 的源码语义从旧的“range/substr”纠偏到“二元字符串创建/拼接”，依据是注册签名 `string@ f(const string &in, const string &in)` 与 `StringBuffer_CopyAndAppend(...)`
+  - 当前 `func7006` 的源码函数头已从保守 `void` 提升为 `string func7006(int arg0)`
+  - `tests/smoke_pal4_structured.ps1` 已同步改为校验新的 `string func7006(int arg0)`，并防止 `0 = ""` 这类错误 alias 回归
+- 2026-03-27：`pal4-structured` 对 non-void typed 函数已切换为“按 block 局部符号态”重建语句，避免整函数线性执行导致的跨分支污染
+  - `func7006` 末尾三条返回路径现在可恢复为：
+    - `return local_4;`
+    - `return "十" + local_4;`
+    - `return local_3 + "十" + local_4;`
+  - 同时新增了 `return` 前死局部赋值清理，去掉 `local_7 = ...;` 这类只剩 lowering 痕迹、但不再参与结果表达式的语句
+- 2026-03-27：已修复 `tools/decompile_all_csb.py` 与 `decompile_csb.py` 生成器签名漂移导致的全量批处理回归；batch 入口现在与单文件入口统一传递 `all_functions / native_semantics / runtime_strings / traces` 所需上下文，并新增 `tests/smoke_decompile_all_csb.ps1` 锁定这条能力
+- 2026-03-27：已补齐脚本外部整型变量的命名映射规格 [global_variable_names.json](/I:/PAL4/projects/pal4_script_parser/spec/global_variable_names.json)
+  - 依据 IDA 中 `GameSystem_InitializeCoreSystems` 插入顺序，以及 `scriptInitializeVar* / scriptInitializeNpc* / scriptRegisterIntVarShop*` 注册字符串
+  - 当前 `format_global_symbol()` 会把 `global[-2..-48]` 显示成真实脚本声明名，如 `var_shu / npc_f / maze_var1 / var_shop030`
+  - 新增 [smoke_pal4_global_names.ps1](/I:/PAL4/projects/pal4_script_parser/tests/smoke_pal4_global_names.ps1) 锁定三类代表样本：`var_shu`、`var_wu/var_feng/var_zi`、`npc_f`
+- 2026-03-27：继续补齐了余下的 `maze_var1..10`
+  - IDA 证据来自 `scriptInitializeMazeVariables` 到 `scriptInitializeMazeVar10`，声明字符串分别是 `int maze_var1` ... `int maze_var10`
+  - 这组地址绑定到 `0x90DEC4 .. 0x90DEE8`，并被 `show_variable / set_variable / set_maze_variable` 与 `GameConfig_LoadData` 直接访问
+  - 当前 `global[-39..-48]` 也已映射成 `maze_var1..10`
+- 2026-03-27：结构化输出中的“已命名外部整型变量赋值”现已统一从 `// unresolved: var_shopXXX = 0x...;` 升级成真实赋值语句
+  - 新增了 `render_global_assignment_line(...)`，对 `global_mvar` 保留剧情码注释，对已确认命名的 `var_* / npc_* / maze_var* / var_shop*` 则直接输出 `name = N;`
+  - 现已用 [smoke_pal4_global_names.ps1](/I:/PAL4/projects/pal4_script_parser/tests/smoke_pal4_global_names.ps1) 和 [smoke_q02_structured.ps1](/I:/PAL4/projects/pal4_script_parser/tests/smoke_q02_structured.ps1) 锁定
+- 2026-03-27：`DEBUG_BREAK + INIT_SCRIPT` 这类只含空字节码桩的函数现已识别为“编译后的空函数”，不再输出 `// unresolved function body`
+  - 这批样本原先共 11 个，例如 `Q02/func1014`、`Q03/func1045`、`Q03/func1046`、`Q03/func1063`
+  - 结构化/近源码输出现在会直接保留空函数体 `{ }`
+- 2026-03-27：控制流恢复新增“条件 feeder 合流”处理
+  - 当前可识别“前驱 if/else 仅用于灌入布尔值，真正分支发生在 join block”的模式
+  - `Q02/func1017` 现已从空壳 `if/else` + `if (/* cond */)` 恢复为真正的入口条件分支，并通过 [smoke_q02_structured.ps1](/I:/PAL4/projects/pal4_script_parser/tests/smoke_q02_structured.ps1) 锁定“无 unresolved、无 `/* cond */`”
+  - 本轮全量 `pal4-structured` 重新批处理后，字面 `unresolved` 已降到 `0`；当前剩余的主要结构债务变成 `/* cond */` 占位，共 `10` 处，集中在 `Q03(3) / Q04(2) / M08(3) / M13(2)`
+- 2026-03-27：条件恢复继续补了一轮“精确但保守”的源码级压缩
+  - `decompile_csb.py` 新增了按整数阈值分区求值的条件简化：当条件只涉及一个数值变量与少量布尔原子时，会按比较常量划分区间并精确重建更短的等价条件
+  - 同时新增了“按当前路径条件做局部化”与 `A || (!A && B) -> A || B` 这类稳定布尔吸收，避免嵌套 `if` 把外层已知条件一层层重复带回源码
+  - `Q03/func1007` 现已从长串全局合取式压成：
+    - `global_mvar < 100200 && global_mvar >= 100100 || global_mvar < 90100 || global_mvar >= 101501 || ucmp(var_zhu, 0)`
+  - `Q03/func3001` 现已恢复成更接近真实剧情触发条件：
+    - `!(ucmp(var_zhu, 0)) && (global_mvar < 100100 && global_mvar >= 90100 || global_mvar <= 101500 && global_mvar >= 100200)`
+  - 新增 [smoke_q03_structured.ps1](/I:/PAL4/projects/pal4_script_parser/tests/smoke_q03_structured.ps1) 锁定这两条恢复结果；同时把原有 `smoke_pal4_structured.ps1 / smoke_pal4_near_source.ps1` 中依赖中文字面量的断言改成 ASCII 友好的结构断言，避免 Windows PowerShell 解析编码导致的假阴性
+- 2026-03-27：为条件恢复链补上了缓存与“复杂度闸门”，专门修复 `Q04` 这类大函数的性能和可读性回退
+  - `parse_bool_expr / simplify_bool_expr / render_bool_expr / simplify_condition_* / synthesize_numeric_partition_condition` 现已加上 `lru_cache`，重复条件不再被成百上千次重算
+  - 对 feeder / path-local 条件新增了 tractability 限制：带 `unknown`、过长、或布尔运算层数过深的条件，不再继续参与 join 分支条件推导
+  - `Q04_Q04C_init` 的单函数结构化耗时已从上轮的数分钟级超时，降到当前约 `333ms`
+  - `Q04` 整文件结构化当前约 `885ms`，且不再出现超长 `if (...)` 爆炸式展开；现状为 `unresolved=0 / /* cond */=6 / unknown=1`
+  - 新增 [smoke_q04_structured.ps1](/I:/PAL4/projects/pal4_script_parser/tests/smoke_q04_structured.ps1) 锁定“无 unresolved、无 unknown-filled if header、无病态超长行”这条边界
+- 2026-03-27：按升序继续核对 `Q05`
+  - 当前 [Q05](/I:/PAL4/projects/pal4_script_parser/.test_tmp/q05_full.structured.cs) 已可稳定整文件输出为 `unresolved=0 / /* cond */=0 / unknown=0`
+  - 这意味着升序主线现在已经自然推进到 `Q06`
+- 2026-03-27：已修复 `giWait(double)` 的双字立即数恢复
+  - `spec/native_api_signatures.json` 里 `giWait` 本来就是 `void giWait( double )`
+  - 这轮确认 PAL4 VM 会用 `0x42 (PUSH_U32_PAIR)` 来压入 `double` 常量；这里此前一度把 `0x54` 也误算进来，但 2026-03-28 已由 IDA 复核 `0x54` 的 VM 长度为 `4`，不是 8 字节立即数
+  - 当前 `format_double_literal(...)` 与 `reconstruct_symbolic_state / infer_stable_local_aliases / reconstruct_branch_condition_for_block` 已同步接入 `double` 常量恢复
+  - 代表样本 [Q09](/I:/PAL4/projects/pal4_script_parser/.test_tmp/q09_full.structured.cs) 现已从 `unknown` 回正为真实等待时长；`func5003` 中连续三条 `giWait` 都已恢复成 `giWait(2.0);`
+  - [Q06](/I:/PAL4/projects/pal4_script_parser/.test_tmp/q06_full.structured.cs) 与 [Q09](/I:/PAL4/projects/pal4_script_parser/.test_tmp/q09_full.structured.cs) 现均为 `unresolved=0 / /* cond */=0 / unknown=0`
+  - 新增 [smoke_q09_structured.ps1](/I:/PAL4/projects/pal4_script_parser/tests/smoke_q09_structured.ps1) 锁定这条 double-literal 恢复能力
+- 2026-03-27：按升序继续扫完 `Q07..Q14`
+  - `Q07 / Q08 / Q10 / Q11 / Q12 / Q13 / Q14` 当前整文件均为 `unresolved=0 / /* cond */=0 / unknown=0`
+  - 结合此前已锁定的 `Q01 / Q02 / Q03 / Q05 / Q06 / Q09`，当前 Q 系列里真正还剩结构化占位债务的只剩 `Q04`
+  - 也就是说，Q 系列主线现在已经从“多文件并行修补”收敛成了“只需继续深挖 Q04 的 6 处 `/* cond */`”
+- 2026-03-28：`Q04` 最后的 2 处 `/* cond */` 已正式清零
+  - 这轮没有继续扩张布尔代数简化器，而是在 `condition_or_known(...)` 上加了一条更保守的恢复策略：
+    - 当 `3` 个及以上前驱项的 OR 条件已经“路径已知”，但合并文本过长、超出 tractability 门槛时，改为返回 `known=True, text=None`
+    - 这样下游 join 还能继续利用“这条路径可达”去恢复更小的条件，而不会在中间大 join 处整串断掉
+  - 这个 fallback 被收敛在 [decompile_csb.py](/I:/PAL4/projects/pal4_script_parser/tools/decompile_csb.py) 的 `DERIVED_CONDITION_COMPLEX_OR_FALLBACK_MIN_TERMS = 3` 上，避免 2 路小 join 被过度放宽
+  - 代表结果 [Q04](/I:/PAL4/projects/pal4_script_parser/.test_tmp/q04_after.structured.cs) 当前已达到 `unresolved=0 / /* cond */=0 / unknown=0`
+  - [smoke_q04_structured.ps1](/I:/PAL4/projects/pal4_script_parser/tests/smoke_q04_structured.ps1) 现已进一步锁定“不再出现 `/* cond */`”
+- 2026-03-28：修正 `0x54` 的 compact 长度误判，`M10 / func7002` 与 `M10_1_init` 的 compile-back 恢复继续前进
+  - 这轮通过 IDA 直接复核了 `dword_86C350[0x54] == 4`；结合 `csbBytecodeWrite / csbBytecodeRead` 的“VM 长度减 4 写 compact 额外字节”逻辑，`0x54` 的 compact 长度应为 `1`，不是当前代码里误写的 `9`
+  - 根因上，这意味着之前把 `0x54` 误当成 `PUSH_DOUBLE_CONST`，会让 `M10 / func7002` 在中段开始整体错位，把 `giGOBMovment(..., false)` 错解成 `giGOBMovment(..., /* bool */)`，并丢掉后续分支
+  - 修正后，代表样本 [func7002.after_054_fix.structured.cs](/I:/PAL4/projects/pal4_script_parser/.test_tmp/func7002.after_054_fix.structured.cs) 当前已恢复出：
+    - `giGOBMovment("surface01", 1.5, 2.0896, 1.0, -0.7878, false);`
+    - `giGOBScale("surface01", 1.0, 1.5, true);`
+    - 以及 `var_xia < 99` 后续对白分支
+  - 同时，compile-back 另一条主线 [M10_1_init.after_054_fix.near.cs](/I:/PAL4/projects/pal4_script_parser/.test_tmp/M10_1_init.after_054_fix.near.cs) 已稳定恢复出：
+    - `local_2 = giUiTimerGetSaveData();`
+    - `giStartUiTimer(local_2, "func2004");`
+  - 新增 [smoke_compile_back_flow.ps1](/I:/PAL4/projects/pal4_script_parser/tests/smoke_compile_back_flow.ps1) 锁定这两条回归
+- 2026-03-29：已修复 `CallNative -> RESTORE_REG1 -> FLOAT_TO_INT -> STORE_GLOBAL` 这条源码恢复缺口
+  - 代表样本是 `M13 / func7001` 开头三条：
+    - `giPlayerCurrentGetPosX()`
+    - `giPlayerCurrentGetPosY()`
+    - `giPlayerCurrentGetPosZ()`
+  - 此前反编译器能看见后续 `STORE_GLOBAL var_wu/var_feng/var_zi`，但因为右值是 `call_expr` 且 `format_symbolic_value(..., "int")` 只接受 `raw`，所以结果被降成了：
+    - `var_wu = /* int */;`
+    - `var_feng = /* int */;`
+    - `var_zi = /* int */;`
+  - 这轮把 `STORE_GLOBAL` 上的 `call_expr/script_call` 也接进源码赋值，并同步 suppress 掉前面的独立原生调用行
+  - 当前代表结果 [m13_func7001.after_global_return_fix.structured.cs](/I:/PAL4/projects/pal4_script_parser/.test_tmp/m13_func7001.after_global_return_fix.structured.cs) 已恢复为：
+    - `var_wu = giPlayerCurrentGetPosX();`
+    - `var_feng = giPlayerCurrentGetPosY();`
+    - `var_zi = giPlayerCurrentGetPosZ();`
+  - 这也清掉了当前 `pal4-structured` 批量产物里最后 3 处 `/* int */` 占位
+- 2026-03-29：已新增“局部变量语义化”层，并与现有 stable alias / 局部声明恢复解耦
+  - `decompile_csb.py` 现新增：
+    - `infer_semantic_local_aliases(...)`
+    - `apply_semantic_local_aliases_lines(...)`
+    - 一组 `snake_case / constant string / getter base name` helper
+  - 这层只处理“单次赋值、右值是高置信 native getter / predicate”的局部量，避免把算术临时量或多分支合流槽位误命名
+  - 当前已覆盖的代表模式：
+    - `giUiTimerGetSaveData() -> ui_timer_save_data`
+    - `giGetVisibleObject("yellowBall01") -> yellow_ball01_visible`
+    - 同类 `giIs* / giHas* / giCan* / giGet* / gi*Get* / giCheck*` 零参 getter / predicate
+  - 代表结果：
+    - [M10_1_init.near.cs](/I:/PAL4/projects/pal4_script_parser/.test_tmp/local_semantics_smoke/M10_1_init.near.cs) 已恢复为 `ui_timer_save_data`
+    - [func7001_M17.structured.cs](/I:/PAL4/projects/pal4_script_parser/.test_tmp/local_semantics_smoke/func7001_M17.structured.cs) 已恢复出整组 `*_visible`
+  - 新增 [smoke_local_semantics.ps1](/I:/PAL4/projects/pal4_script_parser/tests/smoke_local_semantics.ps1)，并同步更新了：
+    - [smoke_local_declarations.ps1](/I:/PAL4/projects/pal4_script_parser/tests/smoke_local_declarations.ps1)
+    - [smoke_compile_back_flow.ps1](/I:/PAL4/projects/pal4_script_parser/tests/smoke_compile_back_flow.ps1)
+- 2026-03-29：局部变量语义化继续扩展到“带字面参数的 getter / check / random”模式
+  - 当前已为一批显式 override API 提供更自然的局部名：
+    - `giGetPropertyNumb(3253) -> property_3253_count`
+    - `giCheckPackProperty(3121, 1) -> has_property_3121`
+    - `giCheckEquipInInventory(3577) -> has_equipment_3577_in_inventory`
+    - `giGetRandnum(1, 5) -> random_1_5`
+    - `giPlayerGetLeader() -> leader_player_id`
+    - `giPlayerCurrentGetPosX/Y/Z -> current_player_pos_x/y/z`
+  - 代表结果：
+    - [func2004_M10.structured.cs](/I:/PAL4/projects/pal4_script_parser/.test_tmp/local_semantics_smoke/func2004_M10.structured.cs)
+    - [func7001_M08.structured.cs](/I:/PAL4/projects/pal4_script_parser/.test_tmp/local_semantics_smoke/func7001_M08.structured.cs)
+    - [func4030_M01.structured.cs](/I:/PAL4/projects/pal4_script_parser/.test_tmp/local_semantics_smoke/func4030_M01.structured.cs)
+    - [M02.structured.cs](/I:/PAL4/projects/pal4_script_parser/.test_tmp/local_semantics_smoke/M02.structured.cs)
+    - [Q04.structured.cs](/I:/PAL4/projects/pal4_script_parser/.test_tmp/local_semantics_smoke/Q04.structured.cs)
+  - `smoke_local_semantics.ps1` 现已扩展为覆盖：
+    - UI timer getter
+    - object visibility getter
+    - property count getter
+    - pack property check
+    - equipment-in-inventory check
+    - random range getter
+    - select-dialog / leader-player getter
+- 2026-03-29：GI 调用行尾注释已扩展为“函数摘要 + 参数含义”
+  - `NativeSemantics` 现已支持可选 `param_notes`
+  - `append_semantic_comment(...)` / `semantic_comment_for_text(...)` 现在会把已补参数说明的 API 渲染成：
+    - `函数摘要；参数：第1参=...，第2参=...`
+  - 当前已补入代表性参数说明的 API 包括：
+    - `giTalk`
+    - `giSetObjectVisible`
+    - `giGetVisibleObject`
+    - `giWait`
+    - `giArenaLoad`
+    - `giStartUiTimer`
+    - `giFlashOutBlack`
+    - `giPlayerWalkTo`
+    - `giGetPropertyNumb`
+    - `giCheckPackProperty`
+    - `giCheckEquipInInventory`
+    - `giGetRandnum`
+  - 新增 [smoke_native_api_param_comments.ps1](/I:/PAL4/projects/pal4_script_parser/tests/smoke_native_api_param_comments.ps1) 锁定这条注释能力
+- 2026-03-29：GI 参数说明继续扩展到高频 API，并进一步收紧“只写已证实参数”的策略
+  - 这轮新增补齐的高频条目包括：
+    - `giTimeScript`
+    - `giSetNpcVisible`
+    - `giPlayerUnHoldAct`
+    - `giPlayerRunTo`
+    - `giPlayerEndMove`
+    - `giNpcEndAction`
+    - `giNpcSetPos`
+    - `giNpcFaceToNpc`
+    - `giNpcUnHoldAct`
+    - `giNpcSetEmotion`
+    - `giEffectPlayWithCurrentPlayer`
+    - `giRandTalkPush`
+    - `giGOMTouch`
+  - 已把上一轮补到的 IDA wrapper / callback 证据正式整理进 [ida_foundings.md](/I:/PAL4/projects/pal4_script_parser/docs/ida_foundings.md)，包括：
+    - `giCameraRunSingle -> Camera_RunSingleSequence`
+    - `giCameraSetMode -> Camera_SetupModeAndPlayerState`
+    - `giPlayerSetDir -> Player_TurnToDirection`
+    - `giScriptMusicPlay -> PAL_ScriptMusicPlay_Impl -> PAL_MusicPlayer_PlayTrack`
+    - `giConfigCombatParam -> CombatSystem_SetProperties`
+  - 当前策略已明确写入 [native_api_semantics.md](/I:/PAL4/projects/pal4_script_parser/docs/native_api_semantics.md)：对未核实的控制位/模式位不再硬补参数说明，只保留已经由 IDA 或脚本实参稳定支撑的那几参
+- 2026-03-29：IDA MCP 恢复后，又补齐了一批此前故意留白的参数说明
+  - 本轮新增了：
+    - `giWorldMapSetState`
+    - `giScriptMusicStop`
+    - `giStartTradeSystem`
+    - `giPlayerDoActionRepeat`
+    - `giNpcDoActionRepeat`
+  - 新增 IDA 证据包括：
+    - `giWorldMapSetState -> WorldMapUI_SetExternalButtonVisibility -> WorldMapUI_SetButtonVisibility`
+    - `giScriptMusicStop -> Music_SetPlaybackParameters -> music_SetPlaybackParameters`
+    - `giStartTradeSystem -> Trade_SetItemInfo -> ui_SetTradeItemInfo`
+    - `giPlayerDoActionRepeat -> PlayerAction_Handler_Repeat`
+    - `giNpcDoActionRepeat -> Npc_ActionHandler_Repeat`
+  - 其中 `giScriptMusicStop` 仍保持保守表述：第 1 参只写成“播放参数模式编号”，第 2 参只写成“过渡时长或音量参数”，避免把 `0/1/2` 的业务含义过度具体化
+- 2026-03-29：继续清了一批“还带参数、但此前没有参数说明”的高频 API
+  - 本轮新增或补齐的代表条目包括：
+    - `giNpcEndMove`
+    - `giEventVolumeVisible`
+    - `giOpenMovieFlag`
+    - `giPlayMovie`
+    - `giBGMConfigSetMusic`
+    - `giBGMConfigIsInArea`
+    - `giPlayerSetLeader`
+    - `giPlayerBlendOut / giPlayerBlendIn`
+    - `giOBJBlendOut / giOBJBlendIn`
+    - `giCGEffPlay`
+    - `giAddProperty / giDelProperty`
+    - `giAddPlayerFavor`
+    - `giCameraSetDistOptEnable`
+  - 这轮也明确把“只补前几个已证实参数”的规则文档化了：
+    - 对 `giPlayerBlendOut`、`giOBJBlendOut` 这类后部控制位仍未完全钉死的 API，只写前 1-2 个已知参数，不再为了“看起来完整”而硬猜最后一个布尔位
+- 2026-03-29：又补了一批剧情脚本里高频出现的“移动/入队/提示/对象位移”类参数说明
+  - 本轮新增或补齐的条目包括：
+    - `giPlayerSetEmotion`
+    - `giPlayerCurrentWalkTo`
+    - `giNpcBlendOut / giNpcBlendIn`
+    - `giPlayerInTeam / giPlayerOutTeam`
+    - `giShowHint`
+    - `giGOBMovment`
+  - 关键新增 IDA 证据：
+    - `giPlayerCurrentWalkTo -> Player_CurrentPlayerWalkTo`
+    - `giPlayerInTeam -> Player_AddToParty`
+    - `giPlayerOutTeam -> Player_RemoveFromParty`
+    - `giPlayerSetEmotion -> Player_SetMaterialTexture`
+    - `giNpcBlendOut -> Npc_BlendOut`
+    - `giNpcBlendIn -> Npc_BlendIn`
+    - `giShowHint -> Hint_ShowText`
+    - `giGOBMovment -> Dialog_Create_4`
+  - 其中 `giPlayerInTeam / giPlayerOutTeam` 的第 2 参已由 callback 证实是“是否显示入队/离队提示”，而不是“是否加入/移出”
+- 2026-03-27：修复 `FCMP_IMM (0x67)` 的 compact 长度漏项，`M08` 的 3 处占位条件一起恢复
+  - `compact_opcode_len(...)` 之前漏掉了 `0x67`，导致 `FCMP_IMM` 被错误按 1-byte opcode 解析，后续 `STACK_POPN 0x200 / STORE_PAIR / JMP_IF_NEG_SKIP` 整段都被错位解释成“无条件模板”
+  - `datas/M08.csb` 的原始字节在三处都明确是 `67 00 00 02 43`，也就是 `FCMP_IMM 130.0f`
+  - 修正后 [M08](/I:/PAL4/projects/pal4_script_parser/.test_tmp/m08_full.structured.cs) 已从 `cond=3` 回正为 `cond=0 / unknown=0 / unresolved=0`
+  - `M08_2_init / M08_3_init / M08_4_init` 当前都能稳定恢复成：
+    - `if (giPlayerCurrentGetPosY() < 130.0) { func7500(); } else { func7501(); }`
+  - 新增 [smoke_m08_structured.ps1](/I:/PAL4/projects/pal4_script_parser/tests/smoke_m08_structured.ps1) 锁定这条 `FCMP_IMM` 恢复能力
+- 2026-03-28：`M09 / M10 / M17` 的最后 3 处 `/* cond */` 已清零，`pal4-structured` 当前单文件剩余占位归零
+  - 这轮补的是 join 条件恢复链，不是脚本特判：
+    - 新增 `derive_immediate_block_entry_condition(...)`，当递归路径条件因为 loop 或 tractability 被截断时，仍可回退到“直接前驱边”的已知条件
+    - 这样像 `M09/func1001` 的常量 feeder、`M10/func7005` 的 `local_3 >= 10 / < 100` 双层布尔 feeder、以及 `M17/func7001` 的多级对象可见性 feeder，都能继续把 join 分支条件补出来
+  - 同时修掉了一个性能 bug：
+    - `detect_control_flow_candidates(...)` 之前会把 `loop` 候选也送进 `derive_join_branch_conditions(...)`
+    - `loop` 候选会稳定返回 `(None, None)`，从而把 `changed` 永久置回 `True`，造成 `M10/func7005` 这类函数的结构化生成长时间转不完
+    - 现在只对 `branch / if / if_else` 候选做 join 条件推导，且 `(None, None)` 不再触发增量更新
+  - 代表结果：
+    - [M09 func1001](/I:/PAL4/projects/pal4_script_parser/.test_tmp/m09_func1001_after5.structured.cs) 已恢复出 `if (global_mvar < 90100) ... else ...`
+    - [M10 func7005](/I:/PAL4/projects/pal4_script_parser/.test_tmp/m10_func7005_after5.structured.cs) 已恢复出 `if (local_3 >= 100) { } else { ... }`
+    - [M17 func7001](/I:/PAL4/projects/pal4_script_parser/.test_tmp/m17_func7001_after5.structured.cs) 已恢复出 `mark02 / mark03` 两条可见性分支，且无 `/* cond */`
+  - 新增 [smoke_remaining_structured.ps1](/I:/PAL4/projects/pal4_script_parser/tests/smoke_remaining_structured.ps1) 锁定这 3 条回归
+- 2026-03-28：继续推进“结构正确之后的可读性压缩”，先清理嵌套路径重复和空分支形态
+  - `simplify_condition_under_path(...)` 现在不只会删除“已知的原子文字”，还会删除：
+    - 整个已知路径表达式本身
+    - 以及已知路径中的任意 `and` 子项，包括像 `M17` 里那种外层 `or` 子树
+  - 同时，`render_structured_region(...)` 在递归渲染子块时，现已传递“累计路径条件”，不再只传当前一层的原始 `target_condition / fallthrough_condition`
+  - 另外补了一个安全的空分支收束：
+    - `if (A) { } else { body }` 会在条件可恢复时压成 `if (!A) { body }`
+    - 代表样本 [M10 func7005](/I:/PAL4/projects/pal4_script_parser/.test_tmp/m10_func7005_readable4.structured.cs) 现已从
+      - `if (local_3 >= 100) { } else { ... }`
+      压成
+      - `if (local_3 < 100) { ... }`
+  - [M17 func7001](/I:/PAL4/projects/pal4_script_parser/.test_tmp/m17_func7001_readable4.structured.cs) 现在也已把重复外层路径压掉，最内层只剩：
+    - `if (!(local_13) && local_10 && local_8 && local_9)`
+  - [smoke_remaining_structured.ps1](/I:/PAL4/projects/pal4_script_parser/tests/smoke_remaining_structured.ps1) 已同步升级为锁定这版更自然的源码形态
+- 2026-03-28：开始补“可重新编译”主线的局部变量声明恢复
+  - 当前 `pal4-structured` 已经达到 `unresolved=0 / unknown=0 / /* cond */=0`，但如果目标是让原引擎重新编译执行，裸 `local_*` 仍然是硬缺口
+  - 真实脚本样本已确认 PAL4 语言支持局部变量声明：
+    - [case_02_types.script.cs](/I:/Games/PAL4_game/pal4_geminicli/syntax_results/case_02_types.script.cs)
+    - [case_04_while.script.cs](/I:/Games/PAL4_game/pal4_geminicli/syntax_results/case_04_while.script.cs)
+  - [decompile_csb.py](/I:/PAL4/projects/pal4_script_parser/tools/decompile_csb.py) 现已新增：
+    - `build_script_signature_maps(...)`
+    - `infer_local_declaration_lines(...)`
+    - 一组基于最终 body、native/script 签名、条件表达式和返回值的局部类型推断 helper
+  - 当前会在 `pal4-near-source` 和 `pal4-structured` 中自动给剩余 `local_*` 插入高置信声明，覆盖 `bool / int / uint / float / double / string`
+  - 代表结果：
+    - [func7005_M10.structured.cs](/I:/PAL4/projects/pal4_script_parser/.test_tmp/local_declarations_smoke/func7005_M10.structured.cs) 已补出 `string / int / string`
+    - [func7001_M17.structured.cs](/I:/PAL4/projects/pal4_script_parser/.test_tmp/local_declarations_smoke/func7001_M17.structured.cs) 已补出成组 `bool`
+    - [M10_1_init.near.cs](/I:/PAL4/projects/pal4_script_parser/.test_tmp/local_declarations_smoke/M10_1_init.near.cs) 已补出 `int local_2 = 0;`
+  - 同轮还补了一个配套修复：
+    - 非 `void` native call 在 `reconstruct_symbolic_state(...)` 中现在会保留可赋值的 `call_expr`
+    - 这样后续 `STORE_LAST_RETURN` 若有足够信息，就能输出 `local_x = giFoo(...);`
+  - 当前边界仍需保持诚实：
+    - 这是一版“高置信声明恢复”，不是原作者局部命名恢复
+    - 也不是所有 value-flow 都已补完；例如 `M10_1_init` 里的 `giUiTimerGetSaveData()` 当前仍未自动回正成显式赋值
+  - 新增 [smoke_local_declarations.ps1](/I:/PAL4/projects/pal4_script_parser/tests/smoke_local_declarations.ps1) 锁定这条 compile-back 基线
+- 2026-03-29：系统函数参数注释已从“手工逐条补 JSON”升级为统一的加载期补全层
+  - [decompile_csb.py](/I:/PAL4/projects/pal4_script_parser/tools/decompile_csb.py) 新增 `complete_native_semantics(...)` 与 `infer_full_param_notes(...)`
+  - 显式写进 [native_api_semantics.json](/I:/PAL4/projects/pal4_script_parser/spec/native_api_semantics.json) 的 `param_notes` 仍然只记录“已核实参数”
+  - 对原始 JSON 中尚未写满的尾参，当前会按 `api_name + signature` 自动补成保守说明，例如：
+    - `附加布尔控制标志`
+    - `动作附加整型参数`
+    - `提示窗口浮点参数1/2`
+    - `特效附加整型参数`
+  - [decompile_all_csb.py](/I:/PAL4/projects/pal4_script_parser/tools/decompile_all_csb.py) 与 [report_native_api_semantics_coverage.py](/I:/PAL4/projects/pal4_script_parser/tools/report_native_api_semantics_coverage.py) 已切到同一套补全逻辑，避免单文件、批处理、覆盖率报告三处口径不一致
+  - [smoke_native_api_param_comments.ps1](/I:/PAL4/projects/pal4_script_parser/tests/smoke_native_api_param_comments.ps1) 现已额外锁定一批“补全后的尾参”断言，包括：
+    - `giPlayerRunTo` 的第 5 参
+    - `giNpcEndAction` 的第 2 参
+    - `giEffectPlayWithCurrentPlayer` 的第 2 参
+    - `giOBJBlendOut` 的第 3 参
+    - `giPlayerCurrentWalkTo` 的第 4 参
+    - `giGOBMovment` 的第 6 参
+- 2026-03-29：原始 `launch.exe` 的 x86 注入桥接已打通，真实回编验证从“方案”进入“可执行基础设施”
+  - 新增一套最小但真实可运行的桥接组件：
+    - [pal4_real_compile_bridge.cpp](/I:/PAL4/projects/pal4_script_parser/native/real_compile_bridge/pal4_real_compile_bridge.cpp)
+    - [pal4_real_compile_host.cpp](/I:/PAL4/projects/pal4_script_parser/native/real_compile_bridge/pal4_real_compile_host.cpp)
+    - [build_real_compile_bridge.ps1](/I:/PAL4/projects/pal4_script_parser/tools/build_real_compile_bridge.ps1)
+    - [real_compile_verify.py](/I:/PAL4/projects/pal4_script_parser/tools/real_compile_verify.py)
+    - [real_compile_verification.md](/I:/PAL4/projects/pal4_script_parser/docs/real_compile_verification.md)
+  - 当前 bridge 的 `probe` 命令已在真实 `I:\Games\PAL4_game\launch.exe` 上通过：
+    - 注入成功
+    - `g_IsCSBMode` 成功读写并强制到 `0`
+    - `palScriptExeGetInstance()` 成功返回单例指针
+    - `scriptInitialize()` 成功返回且无 SEH
+    - `PKFileManager_CleanupAllScripts()` 成功返回且无 SEH
+  - 当前实测结果已落盘：
+    - [probe_result.json](/I:/PAL4/projects/pal4_script_parser/.test_tmp/real_compile_bridge/probe_result.json)
+  - 新增 smoke:
+    - [smoke_real_compile_bridge_build.ps1](/I:/PAL4/projects/pal4_script_parser/tests/smoke_real_compile_bridge_build.ps1)
+    - [smoke_real_compile_bridge_probe.ps1](/I:/PAL4/projects/pal4_script_parser/tests/smoke_real_compile_bridge_probe.ps1)
+  - 这一步的意义是把“使用原始 exe 做批量验证”的最大前置风险清零：
+    - 现在已经证明可以在原始游戏进程里做脚本系统级别的地址解析和函数调用
+    - 下一步不再需要先解决“能不能注进去 / 能不能调用到脚本系统”，而是直接扩展到 `compile_module` 命令
+- 2026-03-29：真实回编入口 `compile-cs-entry` 已从“能跑解释器”推进到“能被真实脚本系统确认注册成功”
+  - 当前桥接已在 `compile_cs_entry` 路径中补上：
+    - `scriptObjectInitialize(context, 0, 0)`
+    - `scriptGetFunctionCount(engine, script_full_path)`
+    - `scriptFindFunctionByName(engine, script_full_path, script_name)`
+  - 对最小样本 [compile_smoke.cs](/I:/PAL4/projects/pal4_script_parser/.test_tmp/real_compile_bridge/compile_smoke.cs) 的最新实测结果见：
+    - [compile_smoke_result_latest.json](/I:/PAL4/projects/pal4_script_parser/.test_tmp/real_compile_bridge/compile_smoke_result_latest.json)
+  - 该结果当前已达到：
+    - `compile_success = true`
+    - `function_count_full_path = 1`
+    - `find_function_index = 0`
+  - 这说明最小源码 `void NewGame(){ return; }` 已经被原始脚本系统真实接受，不再只是“桥接调用没有崩”
+- 2026-03-29：补了 real compile 侧的稳定性收尾
+  - `pal4_real_compile_bridge.cpp` 的 JSON 转义现在会把 `>= 0x80` 的字节统一转义成 `\\u00XX`，避免游戏侧异常函数名里混入非 UTF-8 字节导致结果文件损坏
+  - `real_compile_verify.py` 也新增了 `load_response_json(...)`，即使将来再遇到脏字节，也会先做容错解码
+  - 新增 [smoke_real_compile_bridge_compile_entry.ps1](/I:/PAL4/projects/pal4_script_parser/tests/smoke_real_compile_bridge_compile_entry.ps1) 锁定这条真实编译入口基线
+- 2026-03-29：`compile_cs_module` 已从“scaffold”推进到“最小模块真实验证通过”
+  - 当前桥接在模块路径中也接入了：
+    - `scriptGetFunctionCount(engine, module_name)`
+    - 可选的 `scriptFindFunctionByName(engine, module_name, script_name)`
+  - 最新最小模块结果见：
+    - [compile_module_smoke_result_latest.json](/I:/PAL4/projects/pal4_script_parser/.test_tmp/real_compile_bridge/compile_module_smoke_result_latest.json)
+  - 当前已达到：
+    - `compile_success = true`
+    - `add_source_ok = true`
+    - `execute_module_ok = true`
+    - `function_count_module_name = 1`
+    - `find_function_index = 0`
+  - 新增 [smoke_real_compile_bridge_compile_module.ps1](/I:/PAL4/projects/pal4_script_parser/tests/smoke_real_compile_bridge_compile_module.ps1) 锁定这条模块级真实编译能力
+- 2026-03-29：已新增目录级批量真实回编包装器
+  - 新增 [real_compile_batch_verify.py](/I:/PAL4/projects/pal4_script_parser/tools/real_compile_batch_verify.py)
+  - 当前策略是：
+    - 先构建 bridge 一次
+    - 再对目录内每个 `*.cs` 逐个调用 `real_compile_verify.py --command compile-cs-module --skip-build`
+    - 输出每文件 JSON 与整批 `summary.json / SUMMARY.md`
+  - 当前默认模块命名规则是：
+    - `module_name = 文件 stem`
+  - 新增 [smoke_real_compile_batch_verify.ps1](/I:/PAL4/projects/pal4_script_parser/tests/smoke_real_compile_batch_verify.ps1) 锁定“两个最小模块整批通过”的基线
+- 2026-03-29：real compile 桥接补了“复用已有 engine，避免重复初始化”的稳定性保护
+  - 观察到某些真实进程里，`scriptInitialize()` 之后 `script_context + 4` 已经是非空 engine 指针
+  - 这时再强行调用一次 `scriptObjectInitialize(...)` 会偶发 SEH
+  - 当前 bridge 已改成：
+    - 若 `script_context_field1_before != 0`，直接复用已有 engine
+    - 仅在为空时才调用 `scriptObjectInitialize(...)`
+  - 现在 JSON 结果里也会额外输出：
+    - `script_object_initialize_called`
+  - 这条修复直接把 [smoke_real_compile_batch_verify.ps1](/I:/PAL4/projects/pal4_script_parser/tests/smoke_real_compile_batch_verify.ps1) 从“偶发第二个模块失败”收稳到了 `2/2` 通过
+- 2026-03-29：真实 batch 入口已开始跑到“非 smoke 的真实样本”
+  - 使用 [real_compile_batch_verify.py](/I:/PAL4/projects/pal4_script_parser/tools/real_compile_batch_verify.py) 对真实目录 [I:\Games\PAL4_game\gamedata\editData\script](I:/Games/PAL4_game/gamedata/editData/script) 做了一轮小批量验证
+  - 结果见：
+    - [game_scripts_run/summary.json](/I:/PAL4/projects/pal4_script_parser/.test_tmp/real_compile_batch/game_scripts_run/summary.json)
+    - [game_scripts_run/SUMMARY.md](/I:/PAL4/projects/pal4_script_parser/.test_tmp/real_compile_batch/game_scripts_run/SUMMARY.md)
+  - 当前结果：
+    - `script.cs`: pass
+    - `Q01.cs`: pass
+    - `Music.cs`: fail
+  - 这批结果证明 batch 入口已经开始具备真实区分力，不再只是最小样本 smoke
+- 2026-03-29：当前 `pal4-structured` 候选样本也已进入真实 batch 验证
+  - 代表结果见：
+    - [structured_samples_run/summary.json](/I:/PAL4/projects/pal4_script_parser/.test_tmp/real_compile_batch/structured_samples_run/summary.json)
+    - [structured_samples_run/SUMMARY.md](/I:/PAL4/projects/pal4_script_parser/.test_tmp/real_compile_batch/structured_samples_run/SUMMARY.md)
+  - 当前挑了 `script / Music / Q01` 三份样本：
+    - `script`: pass
+    - `Music`: pass
+    - `Q01`: fail
+  - 其中 `Q01` 的当前特征非常重要：
+    - `execute_module_seh = 0xC0000005`
+    - 但 `function_count_module_name = 31`
+  - 这说明大模块在当前真实回编链上已经不是“完全没编进去”，而是“至少部分编译/注册成功，之后在执行或后处理阶段崩掉”
