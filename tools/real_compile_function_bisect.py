@@ -169,6 +169,12 @@ def main() -> int:
     parser.add_argument("--attempt-count", type=int, default=1)
     parser.add_argument("--skip-build", action="store_true")
     parser.add_argument("--skip-verify", action="store_true")
+    parser.add_argument(
+        "--keep-function",
+        action="append",
+        default=[],
+        help="explicit function name to keep real while stubbing all other active functions; may be repeated",
+    )
     args = parser.parse_args()
 
     source_file = args.source_file.resolve()
@@ -187,23 +193,12 @@ def main() -> int:
     active_functions = [function for function in functions if not is_generated_stub(function)]
     if len(active_functions) < 2:
         raise SystemExit(f"expected at least 2 non-stub functions in {source_file}")
-
-    midpoint = len(active_functions) // 2
     active_indexes = {function.index for function in active_functions}
-    first_keep = {function.index for function in active_functions[:midpoint]}
-    second_keep = {function.index for function in active_functions[midpoint:]}
-
     source_out_dir = out_dir / "source"
-    first_path = source_out_dir / f"{source_file.stem}_first_half.cs"
-    second_path = source_out_dir / f"{source_file.stem}_second_half.cs"
-    write_variant(first_path, build_variant_source(text, functions, active_indexes, first_keep))
-    write_variant(second_path, build_variant_source(text, functions, active_indexes, second_keep))
-
     metadata = {
         "source_file": str(source_file),
         "function_count": len(functions),
         "active_function_count": len(active_functions),
-        "midpoint": midpoint,
         "functions": [
             {
                 "index": function.index,
@@ -214,7 +209,37 @@ def main() -> int:
             }
             for function in functions
         ],
-        "variants": {
+        "variants": {},
+    }
+
+    if args.keep_function:
+        requested_names = list(dict.fromkeys(args.keep_function))
+        active_by_name = {function.name: function for function in active_functions}
+        missing = [name for name in requested_names if name not in active_by_name]
+        if missing:
+            raise SystemExit(f"requested keep-function names not found among active functions: {', '.join(missing)}")
+        keep_indexes = {active_by_name[name].index for name in requested_names}
+        variant_name = f"{source_file.stem}_keep_selected.cs"
+        variant_path = source_out_dir / variant_name
+        write_variant(variant_path, build_variant_source(text, functions, active_indexes, keep_indexes))
+        metadata["selected_keep_functions"] = requested_names
+        metadata["variants"] = {
+            "selected": {
+                "file": str(variant_path),
+                "real_functions": requested_names,
+                "stubbed_functions": [function.name for function in active_functions if function.name not in requested_names],
+            }
+        }
+    else:
+        midpoint = len(active_functions) // 2
+        first_keep = {function.index for function in active_functions[:midpoint]}
+        second_keep = {function.index for function in active_functions[midpoint:]}
+        first_path = source_out_dir / f"{source_file.stem}_first_half.cs"
+        second_path = source_out_dir / f"{source_file.stem}_second_half.cs"
+        write_variant(first_path, build_variant_source(text, functions, active_indexes, first_keep))
+        write_variant(second_path, build_variant_source(text, functions, active_indexes, second_keep))
+        metadata["midpoint"] = midpoint
+        metadata["variants"] = {
             "first_half": {
                 "file": str(first_path),
                 "real_functions": [function.name for function in active_functions[:midpoint]],
@@ -225,8 +250,8 @@ def main() -> int:
                 "real_functions": [function.name for function in active_functions[midpoint:]],
                 "stubbed_functions": [function.name for function in active_functions[:midpoint]],
             },
-        },
-    }
+        }
+
     out_dir.mkdir(parents=True, exist_ok=True)
     metadata_path = out_dir / "metadata.json"
     metadata_path.write_text(json.dumps(metadata, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")

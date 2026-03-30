@@ -1664,6 +1664,13 @@ def is_local_only_comment(note_line: str) -> bool:
     return stripped.startswith("// local_")
 
 
+COMPILE_BACK_REUSE_LOCAL_CONDITION_CALLS = {
+    "giGetRandnum",
+    "giGetQuestDialogResult",
+    "giSelectDialogGetLastSelect",
+}
+
+
 def split_code_and_comment_preserving_strings(text: str) -> tuple[str, str]:
     in_string = False
     escaped = False
@@ -1737,16 +1744,29 @@ def normalize_compile_back_body_lines(lines: list[str]) -> list[str]:
                     next_indent, keyword, condition = control_match.groups()
                     normalized_condition = normalize_compile_back_condition_text(condition)
                     replacement_condition: str | None = None
+                    replacement_requires_assignment = False
+                    simple_call = parse_simple_call_expr(rhs.strip())
+                    if (
+                        simple_call is not None
+                        and simple_call[0] in COMPILE_BACK_REUSE_LOCAL_CONDITION_CALLS
+                        and rhs.strip() in normalized_condition
+                    ):
+                        replacement_condition = normalized_condition.replace(rhs.strip(), local_name)
+                        replacement_requires_assignment = True
                     bare_condition = strip_balanced_outer_parens(normalized_condition)
-                    if bare_condition == local_name:
+                    if replacement_condition is None and bare_condition == local_name:
                         replacement_condition = rhs.strip()
-                    elif bare_condition in {rhs.strip(), strip_balanced_outer_parens(rhs.strip())}:
+                    elif replacement_condition is None and bare_condition in {rhs.strip(), strip_balanced_outer_parens(rhs.strip())}:
                         replacement_condition = normalized_condition
-                    elif bare_condition in {f"!({local_name})", f"!{local_name}"}:
+                    elif replacement_condition is None and bare_condition in {f"!({local_name})", f"!{local_name}"}:
                         replacement_condition = f"!({rhs.strip()})"
-                    if replacement_condition is not None and not local_used_after_index(normalized, local_name, next_index + 1):
+                    if replacement_condition is not None:
                         rebuilt = f"{next_indent}{keyword} ({replacement_condition})"
                         normalized[next_index] = f"{rebuilt} {next_comment}".rstrip() if next_comment else rebuilt
+                        if replacement_requires_assignment or local_used_after_index(normalized, local_name, next_index + 1):
+                            kept.append(line)
+                            index += 1
+                            continue
                         index += 1
                         continue
         kept.append(line)

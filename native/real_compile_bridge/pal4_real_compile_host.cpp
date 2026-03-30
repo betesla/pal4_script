@@ -18,6 +18,7 @@ struct Options {
     DWORD inject_delay_ms = 1500;
     bool kill_after = true;
     bool session_mode = false;
+    bool hide_window = true;
 };
 
 bool FileExists(const std::wstring &path) {
@@ -54,6 +55,32 @@ UINT ConfigureErrorModeForBatch() {
     return SetErrorMode(flags);
 }
 
+struct HideWindowsContext {
+    DWORD pid = 0;
+};
+
+BOOL CALLBACK HideWindowsForPidProc(HWND hwnd, LPARAM lparam) {
+    auto *context = reinterpret_cast<HideWindowsContext *>(lparam);
+    if (context == nullptr || context->pid == 0) {
+        return TRUE;
+    }
+    DWORD window_pid = 0;
+    GetWindowThreadProcessId(hwnd, &window_pid);
+    if (window_pid != context->pid) {
+        return TRUE;
+    }
+    ShowWindow(hwnd, SW_SHOWMINNOACTIVE);
+    ShowWindowAsync(hwnd, SW_FORCEMINIMIZE);
+    SetWindowPos(hwnd, HWND_BOTTOM, 0, 0, 0, 0, SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE);
+    return TRUE;
+}
+
+void HideProcessWindows(DWORD pid) {
+    HideWindowsContext context = {};
+    context.pid = pid;
+    EnumWindows(HideWindowsForPidProc, reinterpret_cast<LPARAM>(&context));
+}
+
 uintptr_t GetRemoteModuleBase(DWORD pid, const wchar_t *module_name) {
     HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPMODULE | TH32CS_SNAPMODULE32, pid);
     if (snapshot == INVALID_HANDLE_VALUE) {
@@ -72,6 +99,18 @@ uintptr_t GetRemoteModuleBase(DWORD pid, const wchar_t *module_name) {
     }
     CloseHandle(snapshot);
     return result;
+}
+
+uintptr_t WaitForRemoteModuleBase(DWORD pid, const wchar_t *module_name, DWORD timeout_ms) {
+    const DWORD start = GetTickCount();
+    while (GetTickCount() - start <= timeout_ms) {
+        const uintptr_t result = GetRemoteModuleBase(pid, module_name);
+        if (result != 0) {
+            return result;
+        }
+        Sleep(100);
+    }
+    return 0;
 }
 
 bool ReadFileUtf8(const std::wstring &path, std::string *out) {
@@ -124,7 +163,7 @@ InjectResult InjectDll(HANDLE process, DWORD pid, const std::wstring &dll_path) 
         return result;
     }
     const uintptr_t local_kernel32_base = reinterpret_cast<uintptr_t>(local_kernel32);
-    const uintptr_t remote_kernel32_base = GetRemoteModuleBase(pid, L"kernel32.dll");
+    const uintptr_t remote_kernel32_base = WaitForRemoteModuleBase(pid, L"kernel32.dll", 5000);
     if (!remote_kernel32_base) {
         result.step = L"GetRemoteModuleBase(kernel32)";
         result.error = GetLastError();
@@ -197,6 +236,8 @@ bool ParseArgs(int argc, wchar_t **argv, Options *options) {
         } else if (arg == L"--session") {
             options->session_mode = true;
             options->kill_after = false;
+        } else if (arg == L"--show-window") {
+            options->hide_window = false;
         }
     }
     options->exe_path = AbsolutePath(options->exe_path);
@@ -211,7 +252,7 @@ bool ParseArgs(int argc, wchar_t **argv, Options *options) {
 int wmain(int argc, wchar_t **argv) {
     Options options;
     if (!ParseArgs(argc, argv, &options)) {
-        std::wcerr << L"usage: pal4_real_compile_host.exe <launch.exe> <bridge.dll> <request.txt> <response.json> [--timeout-ms N] [--keep-process]\n";
+        std::wcerr << L"usage: pal4_real_compile_host.exe <launch.exe> <bridge.dll> <request.txt> <response.json> [--timeout-ms N] [--keep-process] [--show-window]\n";
         return 2;
     }
     if (!FileExists(options.exe_path)) {
@@ -236,6 +277,10 @@ int wmain(int argc, wchar_t **argv) {
 
     STARTUPINFOW si = {};
     si.cb = sizeof(si);
+    if (options.hide_window) {
+        si.dwFlags |= STARTF_USESHOWWINDOW;
+        si.wShowWindow = SW_SHOWMINNOACTIVE;
+    }
     PROCESS_INFORMATION pi = {};
     std::wstring command_line = L"\"" + options.exe_path + L"\"";
     const std::wstring workdir = ParentDirectory(options.exe_path);
@@ -254,10 +299,17 @@ int wmain(int argc, wchar_t **argv) {
         std::wcerr << L"CreateProcessW failed: " << GetLastError() << L"\n";
         return 6;
     }
+    if (options.hide_window) {
+        WaitForInputIdle(pi.hProcess, 5000);
+        HideProcessWindows(pi.dwProcessId);
+    }
 
     int exit_code = 0;
     if (options.inject_delay_ms > 0) {
         Sleep(options.inject_delay_ms);
+    }
+    if (options.hide_window) {
+        HideProcessWindows(pi.dwProcessId);
     }
     const InjectResult inject = InjectDll(pi.hProcess, pi.dwProcessId, options.dll_path);
     if (!inject.ok) {
@@ -274,6 +326,9 @@ int wmain(int argc, wchar_t **argv) {
                 std::wcerr << L"Timed out waiting for response file: " << options.response_path << L"\n";
                 exit_code = 8;
                 break;
+            }
+            if (options.hide_window) {
+                HideProcessWindows(pi.dwProcessId);
             }
             Sleep(100);
         }

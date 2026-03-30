@@ -26,7 +26,7 @@ if (!(Test-Path $vsDevCmd)) {
 
 $compileCommands = @(
     "cl /nologo /std:c++17 /EHsc /MD /utf-8 /DUNICODE /D_UNICODE /LD `"$dllSource`" /link /OUT:`"$dllOut`"",
-    "cl /nologo /std:c++17 /EHsc /MD /utf-8 /DUNICODE /D_UNICODE `"$hostSource`" /link /OUT:`"$hostOut`""
+    "cl /nologo /std:c++17 /EHsc /MD /utf-8 /DUNICODE /D_UNICODE `"$hostSource`" /link /OUT:`"$hostOut`" user32.lib"
 )
 
 foreach ($command in $compileCommands) {

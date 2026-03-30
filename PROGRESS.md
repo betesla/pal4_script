@@ -671,4 +671,26 @@
     - 真正危险的是 `bool(...)` 显式构造，以及“把 `giCheckPackProperty(...)` 返回值塞进局部再判断”的模式
 - 2026-03-30：整份 [Q02.cs](/I:/PAL4/projects/pal4_script_parser/.test_tmp/real_compile_batch/q02_after_rewrite_sources/Q02.cs) 已用新输出策略重新生成并回送真实编译链
   - 结果：[q02_after_rewrite_run/summary.json](/I:/PAL4/projects/pal4_script_parser/.test_tmp/real_compile_batch/q02_after_rewrite_run/summary.json)
-  - 当前仍失败，说明 `func5003` 这一处虽然已经纠偏，但 `Q02` 还存在其它独立问题簇
+  - 当前已真实回编通过：
+    - `success = 1`
+    - `failed = 0`
+    - `compile_success = true`
+  - 这说明本轮 compile-back 输出修正，已经把 `Q02` 从“真实失败样本”推进成了“真实通过样本”
+- 2026-03-30：除了 `func5003` 之外，又继续修正了整份 `Q02` 里的“缓存 getter 后又立刻重复调用同一 getter 做条件”的伪源码形态
+  - 当前 compile-back 重写器会对白名单 API 直接把下一行条件回正为使用已缓存局部：
+    - `giGetRandnum`
+    - `giGetQuestDialogResult`
+    - `giSelectDialogGetLastSelect`
+  - 代表结果见：
+    - [Q02.structured.cs](/I:/PAL4/projects/pal4_script_parser/.test_tmp\q02_compile_back_smoke\Q02.structured.cs)
+  - 当前已确认回正为：
+    - `random_1_4 = giGetRandnum(1, 4); if (random_1_4 != 2)`
+    - `quest_dialog_result = giGetQuestDialogResult(); if (quest_dialog_result == 1)`
+    - `select_dialog_last_select = giSelectDialogGetLastSelect(); if (select_dialog_last_select != 0)`
+- 2026-03-30：`func4018 / func4020 / func4021 / func4022` 这一组的旧失败线索，目前已确认为不稳定
+  - 当前四组三函数组合都能通过：
+    - [Q02_triplet_4018_4020_4021](/I:/PAL4/projects/pal4_script_parser/.test_tmp/real_compile_bisect/Q02_triplet_4018_4020_4021)
+    - [Q02_triplet_4018_4020_4022](/I:/PAL4/projects/pal4_script_parser/.test_tmp/real_compile_bisect/Q02_triplet_4018_4020_4022)
+    - [Q02_triplet_4018_4021_4022](/I:/PAL4/projects/pal4_script_parser/.test_tmp/real_compile_bisect/Q02_triplet_4018_4021_4022)
+    - [Q02_triplet_4020_4021_4022](/I:/PAL4/projects/pal4_script_parser/.test_tmp/real_compile_bisect/Q02_triplet_4020_4021_4022)
+  - 而“四个一起失败”的线索在当前版本上不再稳定，应暂时降级为历史线索，不能继续当作主 blocker
