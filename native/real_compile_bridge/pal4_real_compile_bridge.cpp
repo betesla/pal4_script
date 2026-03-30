@@ -22,6 +22,14 @@ constexpr uintptr_t kRvaCreateScriptInterpreter = 0x7DE4C0u - kExpectedImageBase
 constexpr uintptr_t kRvaScriptObjectInitialize = 0x7DE7D0u - kExpectedImageBase;
 constexpr uintptr_t kRvaScriptCompileModuleAddSource = 0x7E5770u - kExpectedImageBase;
 constexpr uintptr_t kRvaScriptExecuteModule = 0x7E57E0u - kExpectedImageBase;
+constexpr uintptr_t kRvaScriptGetOrCreateScriptData = 0x7EAA40u - kExpectedImageBase;
+constexpr uintptr_t kRvaScriptDataCompileAndExecute = 0x7F1EA0u - kExpectedImageBase;
+constexpr uintptr_t kRvaScriptBuilderBuildAndProcess = 0x7F4F90u - kExpectedImageBase;
+constexpr uintptr_t kRvaBuildContextDestructor = 0x7F4C90u - kExpectedImageBase;
+constexpr uintptr_t kRvaScriptFinalizePreprocessing = 0x7EA5D0u - kExpectedImageBase;
+constexpr uintptr_t kRvaScriptDataResetAndCleanup = 0x7F2090u - kExpectedImageBase;
+constexpr uintptr_t kRvaScriptDataResetAndCleanupAll = 0x7F2190u - kExpectedImageBase;
+constexpr uintptr_t kRvaMemFree = 0x408020u - kExpectedImageBase;
 constexpr uintptr_t kRvaScriptHandleExecutionException = 0x7DE860u - kExpectedImageBase;
 constexpr uintptr_t kRvaScriptGetFunctionName = 0x7DE470u - kExpectedImageBase;
 constexpr uintptr_t kRvaExceptionWhat = 0x7DE450u - kExpectedImageBase;
@@ -37,12 +45,20 @@ using ScriptObjectInitializeFn = int (__thiscall *)(void *, int (__stdcall *)(un
 using ScriptCompileModuleAddSourceFn = int (__thiscall *)(void *, char *, const void *, char *, int, int, char);
 using ScriptGetFunctionCountFn = int (__thiscall *)(void *, char *);
 using ScriptFindFunctionByNameFn = int (__thiscall *)(void *, char *, char *);
+using ScriptGetOrCreateScriptDataFn = int (__thiscall *)(void *, char *, char);
+using ScriptBuilderBuildAndProcessFn = int (__stdcall *)(void);
+using BuildContextDestructorFn = void (__thiscall *)(void *);
+using ScriptFinalizePreprocessingFn = void (__thiscall *)(void *);
+using ScriptDataResetAndCleanupFn = void (__thiscall *)(void *);
+using ScriptDataResetAndCleanupAllFn = void (__thiscall *)(void *);
+using MemFreeFn = void (__cdecl *)(int);
 using ScriptHandleExecutionExceptionFn = char (__thiscall *)(void *, void *);
 using ScriptGetFunctionNameFn = char *(__thiscall *)(void *);
 using ExceptionWhatFn = const char *(__thiscall *)(void *);
 using ScriptReleaseExceptionFn = int (__cdecl *)(void *);
 
 struct Request {
+    int request_id = 0;
     std::string command = "probe";
     DWORD delay_ms = kDefaultDelayMs;
     bool force_cs_mode = false;
@@ -68,6 +84,16 @@ std::wstring GetEnvValue(const wchar_t *name) {
     }
     value.resize(written);
     return value;
+}
+
+bool IsSessionMode() {
+    const std::wstring value = GetEnvValue(L"PAL4_REAL_COMPILE_SESSION");
+    return !value.empty() && (value == L"1" || value == L"true" || value == L"TRUE");
+}
+
+void ConfigureProcessErrorModeForBatch() {
+    const UINT flags = SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX | SEM_NOOPENFILEERRORBOX;
+    SetErrorMode(flags);
 }
 
 std::string WideToUtf8(const std::wstring &input) {
@@ -205,6 +231,9 @@ Request LoadRequest(const std::wstring &request_path) {
     const auto values = ParseKeyValueText(text);
     if (const auto it = values.find("command"); it != values.end()) {
         request.command = it->second;
+    }
+    if (const auto it = values.find("request_id"); it != values.end()) {
+        request.request_id = static_cast<int>(std::strtol(it->second.c_str(), nullptr, 10));
     }
     if (const auto it = values.find("delay_ms"); it != values.end()) {
         request.delay_ms = static_cast<DWORD>(std::strtoul(it->second.c_str(), nullptr, 10));
@@ -387,6 +416,118 @@ bool TryScriptExecuteModule(uintptr_t fn_addr, uintptr_t engine_ptr, char *modul
     }
 }
 
+bool TryScriptGetOrCreateScriptData(
+    uintptr_t fn_addr,
+    uintptr_t engine_ptr,
+    char *module_name,
+    char create_if_missing,
+    uintptr_t *result_ptr,
+    DWORD *seh_code) {
+    __try {
+        auto fn = reinterpret_cast<ScriptGetOrCreateScriptDataFn>(fn_addr);
+        *result_ptr = static_cast<uintptr_t>(fn(reinterpret_cast<void *>(engine_ptr), module_name, create_if_missing));
+        *seh_code = 0;
+        return true;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        *result_ptr = 0;
+        *seh_code = GetExceptionCode();
+        return false;
+    }
+}
+
+bool TryScriptDataCompileAndExecute(uintptr_t fn_addr, uintptr_t script_data_ptr, void *error_mgr, int *result, DWORD *seh_code) {
+    __try {
+        int local_result = 0;
+        __asm {
+            push error_mgr
+            mov ecx, script_data_ptr
+            fldz
+            call fn_addr
+            mov local_result, eax
+        }
+        *result = local_result;
+        *seh_code = 0;
+        return true;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        *result = 0;
+        *seh_code = GetExceptionCode();
+        return false;
+    }
+}
+
+bool TryScriptBuilderBuildAndProcess(uintptr_t fn_addr, uintptr_t build_context_ptr, int *result, DWORD *seh_code) {
+    __try {
+        int local_result = 0;
+        __asm {
+            mov ecx, build_context_ptr
+            fldz
+            call fn_addr
+            mov local_result, eax
+        }
+        *result = local_result;
+        *seh_code = 0;
+        return true;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        *result = 0;
+        *seh_code = GetExceptionCode();
+        return false;
+    }
+}
+
+bool TryBuildContextDestructorAndFree(
+    uintptr_t destructor_addr,
+    uintptr_t mem_free_addr,
+    uintptr_t build_context_ptr,
+    DWORD *seh_code) {
+    __try {
+        auto destructor_fn = reinterpret_cast<BuildContextDestructorFn>(destructor_addr);
+        auto mem_free_fn = reinterpret_cast<MemFreeFn>(mem_free_addr);
+        destructor_fn(reinterpret_cast<void *>(build_context_ptr));
+        mem_free_fn(static_cast<int>(build_context_ptr));
+        *seh_code = 0;
+        return true;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        *seh_code = GetExceptionCode();
+        return false;
+    }
+}
+
+bool TryScriptFinalizePreprocessing(uintptr_t fn_addr, uintptr_t script_engine_ptr, DWORD *seh_code) {
+    __try {
+        auto fn = reinterpret_cast<ScriptFinalizePreprocessingFn>(fn_addr);
+        fn(reinterpret_cast<void *>(script_engine_ptr));
+        *seh_code = 0;
+        return true;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        *seh_code = GetExceptionCode();
+        return false;
+    }
+}
+
+bool TryScriptDataResetAndCleanup(uintptr_t fn_addr, uintptr_t script_data_ptr, DWORD *seh_code) {
+    __try {
+        auto fn = reinterpret_cast<ScriptDataResetAndCleanupFn>(fn_addr);
+        fn(reinterpret_cast<void *>(script_data_ptr));
+        *seh_code = 0;
+        return true;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        *seh_code = GetExceptionCode();
+        return false;
+    }
+}
+
+bool TryScriptDataResetAndCleanupAll(uintptr_t fn_addr, uintptr_t script_data_ptr, DWORD *seh_code) {
+    __try {
+        auto fn = reinterpret_cast<ScriptDataResetAndCleanupAllFn>(fn_addr);
+        fn(reinterpret_cast<void *>(script_data_ptr));
+        *seh_code = 0;
+        return true;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        *seh_code = GetExceptionCode();
+        return false;
+    }
+}
+
 bool TryHandleExecutionException(uintptr_t fn_addr, uintptr_t script_context_ptr, uintptr_t interpreter_ptr, char *result, DWORD *seh_code) {
     __try {
         auto fn = reinterpret_cast<ScriptHandleExecutionExceptionFn>(fn_addr);
@@ -487,6 +628,7 @@ std::string BuildProbeResponse(const Request &request, HMODULE module_base) {
     std::ostringstream out;
     out << "{\n";
     out << "  \"status\": \"ok\",\n";
+    out << "  \"request_id\": " << request.request_id << ",\n";
     out << "  \"command\": \"" << JsonEscape(request.command) << "\",\n";
     out << "  \"pid\": " << GetCurrentProcessId() << ",\n";
     out << "  \"module_base\": \"" << HexString(base) << "\",\n";
@@ -657,6 +799,7 @@ std::string BuildCompileCsEntryResponse(const Request &request, HMODULE module_b
     std::ostringstream out;
     out << "{\n";
     out << "  \"status\": \"" << (compile_success ? "ok" : "error") << "\",\n";
+    out << "  \"request_id\": " << request.request_id << ",\n";
     out << "  \"command\": \"" << JsonEscape(request.command) << "\",\n";
     out << "  \"pid\": " << GetCurrentProcessId() << ",\n";
     out << "  \"module_base\": \"" << HexString(base) << "\",\n";
@@ -722,6 +865,8 @@ std::string BuildCompileCsModuleResponse(const Request &request, HMODULE module_
     const uintptr_t script_object_initialize_addr = ResolveAddress(module_base, kRvaScriptObjectInitialize);
     const uintptr_t script_compile_module_add_source_addr = ResolveAddress(module_base, kRvaScriptCompileModuleAddSource);
     const uintptr_t script_execute_module_addr = ResolveAddress(module_base, kRvaScriptExecuteModule);
+    const uintptr_t script_get_or_create_script_data_addr = ResolveAddress(module_base, kRvaScriptGetOrCreateScriptData);
+    const uintptr_t script_data_compile_and_execute_addr = ResolveAddress(module_base, kRvaScriptDataCompileAndExecute);
     const uintptr_t script_get_function_count_addr = ResolveAddress(module_base, 0x7E59C0u - kExpectedImageBase);
     const uintptr_t script_find_function_by_name_addr = ResolveAddress(module_base, 0x7E59F0u - kExpectedImageBase);
 
@@ -798,6 +943,32 @@ std::string BuildCompileCsModuleResponse(const Request &request, HMODULE module_
             &execute_module_seh);
     }
 
+    uintptr_t script_data_ptr = 0;
+    DWORD get_script_data_seh = 0;
+    bool get_script_data_ok = false;
+    if (engine_ptr != 0 && !request.module_name.empty()) {
+        get_script_data_ok = TryScriptGetOrCreateScriptData(
+            script_get_or_create_script_data_addr,
+            engine_ptr,
+            const_cast<char *>(request.module_name.c_str()),
+            0,
+            &script_data_ptr,
+            &get_script_data_seh);
+    }
+
+    DWORD direct_compile_seh = 0;
+    int direct_compile_result = 0;
+    const bool used_direct_compile_fallback = add_source_ok && (!execute_module_ok || execute_module_seh != 0);
+    bool direct_compile_ok = false;
+    if (used_direct_compile_fallback && script_data_ptr != 0) {
+        direct_compile_ok = TryScriptDataCompileAndExecute(
+            script_data_compile_and_execute_addr,
+            script_data_ptr,
+            nullptr,
+            &direct_compile_result,
+            &direct_compile_seh);
+    }
+
     int function_count_module_name = 0;
     DWORD function_count_module_name_seh = 0;
     bool function_count_module_name_ok = false;
@@ -823,10 +994,17 @@ std::string BuildCompileCsModuleResponse(const Request &request, HMODULE module_
             &find_function_seh);
     }
 
+    const uintptr_t script_data_engine_ptr_after = script_data_ptr ? *reinterpret_cast<volatile uintptr_t *>(script_data_ptr + 0x10) : 0;
+    const uintptr_t script_data_build_context_ptr_after = script_data_ptr ? *reinterpret_cast<volatile uintptr_t *>(script_data_ptr + 0x14) : 0;
+    const int script_data_processed_flag_after = script_data_ptr ? *reinterpret_cast<volatile unsigned char *>(script_data_ptr + 0x18) : 0;
+
     DWORD cleanup_seh = 0;
     const bool cleanup_ok = request.cleanup_scripts ? TryCallCleanupScripts(cleanup_scripts_addr, &cleanup_seh) : false;
 
     const bool function_lookup_required = !request.script_name.empty();
+    const bool execution_succeeded =
+        (execute_module_ok && execute_module_result >= 0) ||
+        (used_direct_compile_fallback && direct_compile_ok && direct_compile_result >= 0);
     const bool compile_success =
         source_loaded &&
         script_initialize_ok &&
@@ -834,8 +1012,7 @@ std::string BuildCompileCsModuleResponse(const Request &request, HMODULE module_
         script_object_initialize_ok &&
         engine_ptr != 0 &&
         add_source_ok &&
-        execute_module_ok &&
-        execute_module_result >= 0 &&
+        execution_succeeded &&
         function_count_module_name_ok &&
         function_count_module_name > 0 &&
         (!function_lookup_required || (find_function_ok && find_function_index >= 0));
@@ -843,6 +1020,7 @@ std::string BuildCompileCsModuleResponse(const Request &request, HMODULE module_
     std::ostringstream out;
     out << "{\n";
     out << "  \"status\": \"" << (compile_success ? "ok" : "error") << "\",\n";
+    out << "  \"request_id\": " << request.request_id << ",\n";
     out << "  \"command\": \"" << JsonEscape(request.command) << "\",\n";
     out << "  \"pid\": " << GetCurrentProcessId() << ",\n";
     out << "  \"module_base\": \"" << HexString(base) << "\",\n";
@@ -874,6 +1052,16 @@ std::string BuildCompileCsModuleResponse(const Request &request, HMODULE module_
     out << "  \"execute_module_ok\": " << (execute_module_ok ? "true" : "false") << ",\n";
     out << "  \"execute_module_result\": " << execute_module_result << ",\n";
     out << "  \"execute_module_seh\": " << execute_module_seh << ",\n";
+    out << "  \"get_script_data_ok\": " << (get_script_data_ok ? "true" : "false") << ",\n";
+    out << "  \"get_script_data_seh\": " << get_script_data_seh << ",\n";
+    out << "  \"script_data_ptr\": \"" << HexString(script_data_ptr) << "\",\n";
+    out << "  \"script_data_engine_ptr_after\": \"" << HexString(script_data_engine_ptr_after) << "\",\n";
+    out << "  \"script_data_build_context_ptr_after\": \"" << HexString(script_data_build_context_ptr_after) << "\",\n";
+    out << "  \"script_data_processed_flag_after\": " << script_data_processed_flag_after << ",\n";
+    out << "  \"used_direct_compile_fallback\": " << (used_direct_compile_fallback ? "true" : "false") << ",\n";
+    out << "  \"direct_compile_ok\": " << (direct_compile_ok ? "true" : "false") << ",\n";
+    out << "  \"direct_compile_result\": " << direct_compile_result << ",\n";
+    out << "  \"direct_compile_seh\": " << direct_compile_seh << ",\n";
     out << "  \"function_count_module_name_ok\": " << (function_count_module_name_ok ? "true" : "false") << ",\n";
     out << "  \"function_count_module_name_seh\": " << function_count_module_name_seh << ",\n";
     out << "  \"function_count_module_name\": " << function_count_module_name << ",\n";
@@ -888,36 +1076,308 @@ std::string BuildCompileCsModuleResponse(const Request &request, HMODULE module_
     return out.str();
 }
 
+std::string BuildDiagnoseCsModuleResponse(const Request &request, HMODULE module_base) {
+    const uintptr_t base = reinterpret_cast<uintptr_t>(module_base);
+    const uintptr_t g_is_csb_mode_addr = ResolveAddress(module_base, kRvaGIsCsbMode);
+    const uintptr_t pal_script_exe_get_instance_addr = ResolveAddress(module_base, kRvaPalScriptExeGetInstance);
+    const uintptr_t script_initialize_addr = ResolveAddress(module_base, kRvaScriptInitialize);
+    const uintptr_t cleanup_scripts_addr = ResolveAddress(module_base, kRvaCleanupAllScripts);
+    const uintptr_t script_object_initialize_addr = ResolveAddress(module_base, kRvaScriptObjectInitialize);
+    const uintptr_t script_compile_module_add_source_addr = ResolveAddress(module_base, kRvaScriptCompileModuleAddSource);
+    const uintptr_t script_get_or_create_script_data_addr = ResolveAddress(module_base, kRvaScriptGetOrCreateScriptData);
+    const uintptr_t script_builder_build_and_process_addr = ResolveAddress(module_base, kRvaScriptBuilderBuildAndProcess);
+    const uintptr_t build_context_destructor_addr = ResolveAddress(module_base, kRvaBuildContextDestructor);
+    const uintptr_t script_finalize_preprocessing_addr = ResolveAddress(module_base, kRvaScriptFinalizePreprocessing);
+    const uintptr_t script_data_reset_and_cleanup_addr = ResolveAddress(module_base, kRvaScriptDataResetAndCleanup);
+    const uintptr_t script_data_reset_and_cleanup_all_addr = ResolveAddress(module_base, kRvaScriptDataResetAndCleanupAll);
+    const uintptr_t mem_free_addr = ResolveAddress(module_base, kRvaMemFree);
+    const uintptr_t script_get_function_count_addr = ResolveAddress(module_base, 0x7E59C0u - kExpectedImageBase);
+
+    const int g_is_csb_mode_before = *reinterpret_cast<volatile int *>(g_is_csb_mode_addr);
+    int g_is_csb_mode_after = g_is_csb_mode_before;
+    if (request.force_cs_mode) {
+        *reinterpret_cast<volatile int *>(g_is_csb_mode_addr) = 0;
+        g_is_csb_mode_after = *reinterpret_cast<volatile int *>(g_is_csb_mode_addr);
+    }
+
+    std::string source_bytes;
+    const bool source_loaded = ReadFileBytes(std::wstring(request.file_path.begin(), request.file_path.end()), &source_bytes);
+    const int source_len = static_cast<int>(source_bytes.size());
+    source_bytes.push_back('\0');
+
+    DWORD script_initialize_seh = 0;
+    int script_initialize_result = 0;
+    const bool script_initialize_ok = TryCallScriptInitialize(script_initialize_addr, &script_initialize_result, &script_initialize_seh);
+
+    DWORD pal_get_seh = 0;
+    uintptr_t pal_script_exe_ptr = 0;
+    const bool pal_get_ok = TryCallPalScriptExeGetInstance(pal_script_exe_get_instance_addr, &pal_script_exe_ptr, &pal_get_seh);
+    const uintptr_t script_context_ptr = pal_script_exe_ptr ? (pal_script_exe_ptr + kScriptContextOffset) : 0;
+    const uintptr_t script_context_field1_before = script_context_ptr ? *reinterpret_cast<volatile uintptr_t *>(script_context_ptr + 4) : 0;
+
+    DWORD script_object_initialize_seh = 0;
+    int script_object_initialize_result = 0;
+    bool script_object_initialize_ok = false;
+    bool script_object_initialize_called = false;
+    if (script_context_ptr != 0) {
+        if (script_context_field1_before != 0) {
+            script_object_initialize_ok = true;
+        } else {
+            script_object_initialize_called = true;
+            script_object_initialize_ok = TryScriptObjectInitialize(
+                script_object_initialize_addr,
+                script_context_ptr,
+                &script_object_initialize_result,
+                &script_object_initialize_seh);
+        }
+    }
+
+    const uintptr_t engine_ptr = script_context_ptr ? *reinterpret_cast<volatile uintptr_t *>(script_context_ptr + 4) : 0;
+
+    DWORD add_source_seh = 0;
+    int add_source_result = 0;
+    bool add_source_ok = false;
+    if (source_loaded && engine_ptr != 0 && !request.module_name.empty()) {
+        add_source_ok = TryScriptCompileModuleAddSource(
+            script_compile_module_add_source_addr,
+            engine_ptr,
+            const_cast<char *>(request.module_name.c_str()),
+            request.file_path.c_str(),
+            source_bytes.data(),
+            source_len,
+            0,
+            1,
+            &add_source_result,
+            &add_source_seh);
+    }
+
+    uintptr_t script_data_ptr = 0;
+    DWORD get_script_data_seh = 0;
+    bool get_script_data_ok = false;
+    if (engine_ptr != 0 && !request.module_name.empty()) {
+        get_script_data_ok = TryScriptGetOrCreateScriptData(
+            script_get_or_create_script_data_addr,
+            engine_ptr,
+            const_cast<char *>(request.module_name.c_str()),
+            0,
+            &script_data_ptr,
+            &get_script_data_seh);
+    }
+
+    const uintptr_t build_context_ptr_before = script_data_ptr ? *reinterpret_cast<volatile uintptr_t *>(script_data_ptr + 0x14) : 0;
+    const uintptr_t script_engine_ptr_before = script_data_ptr ? *reinterpret_cast<volatile uintptr_t *>(script_data_ptr + 0x10) : 0;
+    const int processed_flag_before = script_data_ptr ? *reinterpret_cast<volatile unsigned char *>(script_data_ptr + 0x18) : 0;
+
+    DWORD pre_reset_and_cleanup_all_seh = 0;
+    bool pre_reset_and_cleanup_all_ok = false;
+    if (script_data_ptr != 0) {
+        pre_reset_and_cleanup_all_ok = TryScriptDataResetAndCleanupAll(
+            script_data_reset_and_cleanup_all_addr,
+            script_data_ptr,
+            &pre_reset_and_cleanup_all_seh);
+    }
+
+    const uintptr_t build_context_ptr_after_pre_reset = script_data_ptr ? *reinterpret_cast<volatile uintptr_t *>(script_data_ptr + 0x14) : 0;
+    const uintptr_t script_engine_ptr_after_pre_reset = script_data_ptr ? *reinterpret_cast<volatile uintptr_t *>(script_data_ptr + 0x10) : 0;
+    const int processed_flag_after_pre_reset = script_data_ptr ? *reinterpret_cast<volatile unsigned char *>(script_data_ptr + 0x18) : 0;
+
+    DWORD build_and_process_seh = 0;
+    int build_and_process_result = 0;
+    bool build_and_process_ok = false;
+    if (build_context_ptr_after_pre_reset != 0) {
+        build_and_process_ok = TryScriptBuilderBuildAndProcess(
+            script_builder_build_and_process_addr,
+            build_context_ptr_after_pre_reset,
+            &build_and_process_result,
+            &build_and_process_seh);
+    }
+
+    DWORD build_context_free_seh = 0;
+    bool build_context_free_ok = false;
+    if (build_context_ptr_after_pre_reset != 0) {
+        build_context_free_ok = TryBuildContextDestructorAndFree(
+            build_context_destructor_addr,
+            mem_free_addr,
+            build_context_ptr_after_pre_reset,
+            &build_context_free_seh);
+        if (build_context_free_ok && script_data_ptr != 0) {
+            *reinterpret_cast<volatile uintptr_t *>(script_data_ptr + 0x14) = 0;
+        }
+    }
+
+    DWORD finalize_preprocessing_seh = 0;
+    bool finalize_preprocessing_ok = false;
+    if (build_and_process_ok && build_and_process_result >= 0 && script_engine_ptr_after_pre_reset != 0) {
+        finalize_preprocessing_ok = TryScriptFinalizePreprocessing(
+            script_finalize_preprocessing_addr,
+            script_engine_ptr_after_pre_reset,
+            &finalize_preprocessing_seh);
+    }
+
+    DWORD reset_and_cleanup_seh = 0;
+    bool reset_and_cleanup_ok = false;
+    if (build_and_process_ok && build_and_process_result >= 0 && script_data_ptr != 0) {
+        reset_and_cleanup_ok = TryScriptDataResetAndCleanup(
+            script_data_reset_and_cleanup_addr,
+            script_data_ptr,
+            &reset_and_cleanup_seh);
+    }
+
+    DWORD reset_and_cleanup_all_seh = 0;
+    bool reset_and_cleanup_all_ok = false;
+    if (build_and_process_ok && build_and_process_result < 0 && script_data_ptr != 0) {
+        reset_and_cleanup_all_ok = TryScriptDataResetAndCleanupAll(
+            script_data_reset_and_cleanup_all_addr,
+            script_data_ptr,
+            &reset_and_cleanup_all_seh);
+    }
+
+    int function_count_module_name = 0;
+    DWORD function_count_module_name_seh = 0;
+    bool function_count_module_name_ok = false;
+    if (engine_ptr != 0 && !request.module_name.empty()) {
+        function_count_module_name_ok = TryScriptGetFunctionCount(
+            script_get_function_count_addr,
+            engine_ptr,
+            const_cast<char *>(request.module_name.c_str()),
+            &function_count_module_name,
+            &function_count_module_name_seh);
+    }
+
+    DWORD cleanup_seh = 0;
+    const bool cleanup_ok = request.cleanup_scripts ? TryCallCleanupScripts(cleanup_scripts_addr, &cleanup_seh) : false;
+
+    const bool diagnose_success =
+        source_loaded &&
+        script_initialize_ok &&
+        pal_get_ok &&
+        script_object_initialize_ok &&
+        add_source_ok &&
+        get_script_data_ok &&
+        build_context_ptr_before != 0 &&
+        build_and_process_ok;
+
+    std::ostringstream out;
+    out << "{\n";
+    out << "  \"status\": \"" << (diagnose_success ? "ok" : "error") << "\",\n";
+    out << "  \"request_id\": " << request.request_id << ",\n";
+    out << "  \"command\": \"" << JsonEscape(request.command) << "\",\n";
+    out << "  \"pid\": " << GetCurrentProcessId() << ",\n";
+    out << "  \"module_base\": \"" << HexString(base) << "\",\n";
+    out << "  \"g_is_csb_mode_before\": " << g_is_csb_mode_before << ",\n";
+    out << "  \"g_is_csb_mode_after\": " << g_is_csb_mode_after << ",\n";
+    out << "  \"file_path\": \"" << JsonEscape(request.file_path) << "\",\n";
+    out << "  \"module_name\": \"" << JsonEscape(request.module_name) << "\",\n";
+    out << "  \"source_loaded\": " << (source_loaded ? "true" : "false") << ",\n";
+    out << "  \"source_length\": " << source_len << ",\n";
+    out << "  \"script_initialize_ok\": " << (script_initialize_ok ? "true" : "false") << ",\n";
+    out << "  \"script_initialize_result\": " << script_initialize_result << ",\n";
+    out << "  \"script_initialize_seh\": " << script_initialize_seh << ",\n";
+    out << "  \"pal_script_exe_get_instance_ok\": " << (pal_get_ok ? "true" : "false") << ",\n";
+    out << "  \"pal_script_exe_get_instance_seh\": " << pal_get_seh << ",\n";
+    out << "  \"pal_script_exe_ptr\": \"" << HexString(pal_script_exe_ptr) << "\",\n";
+    out << "  \"script_context_ptr\": \"" << HexString(script_context_ptr) << "\",\n";
+    out << "  \"script_context_field1_before\": \"" << HexString(script_context_field1_before) << "\",\n";
+    out << "  \"script_object_initialize_ok\": " << (script_object_initialize_ok ? "true" : "false") << ",\n";
+    out << "  \"script_object_initialize_called\": " << (script_object_initialize_called ? "true" : "false") << ",\n";
+    out << "  \"script_object_initialize_result\": " << script_object_initialize_result << ",\n";
+    out << "  \"script_object_initialize_seh\": " << script_object_initialize_seh << ",\n";
+    out << "  \"engine_ptr\": \"" << HexString(engine_ptr) << "\",\n";
+    out << "  \"add_source_ok\": " << (add_source_ok ? "true" : "false") << ",\n";
+    out << "  \"add_source_result\": " << add_source_result << ",\n";
+    out << "  \"add_source_seh\": " << add_source_seh << ",\n";
+    out << "  \"get_script_data_ok\": " << (get_script_data_ok ? "true" : "false") << ",\n";
+    out << "  \"get_script_data_seh\": " << get_script_data_seh << ",\n";
+    out << "  \"script_data_ptr\": \"" << HexString(script_data_ptr) << "\",\n";
+    out << "  \"build_context_ptr_before\": \"" << HexString(build_context_ptr_before) << "\",\n";
+    out << "  \"script_engine_ptr_before\": \"" << HexString(script_engine_ptr_before) << "\",\n";
+    out << "  \"processed_flag_before\": " << processed_flag_before << ",\n";
+    out << "  \"pre_reset_and_cleanup_all_ok\": " << (pre_reset_and_cleanup_all_ok ? "true" : "false") << ",\n";
+    out << "  \"pre_reset_and_cleanup_all_seh\": " << pre_reset_and_cleanup_all_seh << ",\n";
+    out << "  \"build_context_ptr_after_pre_reset\": \"" << HexString(build_context_ptr_after_pre_reset) << "\",\n";
+    out << "  \"script_engine_ptr_after_pre_reset\": \"" << HexString(script_engine_ptr_after_pre_reset) << "\",\n";
+    out << "  \"processed_flag_after_pre_reset\": " << processed_flag_after_pre_reset << ",\n";
+    out << "  \"build_and_process_ok\": " << (build_and_process_ok ? "true" : "false") << ",\n";
+    out << "  \"build_and_process_result\": " << build_and_process_result << ",\n";
+    out << "  \"build_and_process_seh\": " << build_and_process_seh << ",\n";
+    out << "  \"build_context_free_ok\": " << (build_context_free_ok ? "true" : "false") << ",\n";
+    out << "  \"build_context_free_seh\": " << build_context_free_seh << ",\n";
+    out << "  \"finalize_preprocessing_ok\": " << (finalize_preprocessing_ok ? "true" : "false") << ",\n";
+    out << "  \"finalize_preprocessing_seh\": " << finalize_preprocessing_seh << ",\n";
+    out << "  \"reset_and_cleanup_ok\": " << (reset_and_cleanup_ok ? "true" : "false") << ",\n";
+    out << "  \"reset_and_cleanup_seh\": " << reset_and_cleanup_seh << ",\n";
+    out << "  \"reset_and_cleanup_all_ok\": " << (reset_and_cleanup_all_ok ? "true" : "false") << ",\n";
+    out << "  \"reset_and_cleanup_all_seh\": " << reset_and_cleanup_all_seh << ",\n";
+    out << "  \"function_count_module_name_ok\": " << (function_count_module_name_ok ? "true" : "false") << ",\n";
+    out << "  \"function_count_module_name_seh\": " << function_count_module_name_seh << ",\n";
+    out << "  \"function_count_module_name\": " << function_count_module_name << ",\n";
+    out << "  \"cleanup_scripts_called\": " << (request.cleanup_scripts ? "true" : "false") << ",\n";
+    out << "  \"cleanup_scripts_ok\": " << (cleanup_ok ? "true" : "false") << ",\n";
+    out << "  \"cleanup_scripts_seh\": " << cleanup_seh << "\n";
+    out << "}\n";
+    return out.str();
+}
+
 DWORD WINAPI BridgeThread(void *) {
+    ConfigureProcessErrorModeForBatch();
+
     const std::wstring request_path = GetEnvValue(L"PAL4_REAL_COMPILE_REQUEST");
     const std::wstring response_path = GetEnvValue(L"PAL4_REAL_COMPILE_RESPONSE");
+    const bool session_mode = IsSessionMode();
     if (request_path.empty() || response_path.empty()) {
         return 0;
     }
 
-    const Request request = LoadRequest(request_path);
-    if (request.delay_ms > 0) {
-        Sleep(request.delay_ms);
-    }
+    int last_request_id = -1;
+    bool first_request = true;
+    for (;;) {
+        const Request request = LoadRequest(request_path);
+        if (request.request_id == 0 || request.request_id == last_request_id) {
+            Sleep(50);
+            continue;
+        }
 
-    std::string response;
-    if (request.command == "probe") {
-        response = BuildProbeResponse(request, GetModuleHandleW(nullptr));
-    } else if (request.command == "compile_cs_entry") {
-        response = BuildCompileCsEntryResponse(request, GetModuleHandleW(nullptr));
-    } else if (request.command == "compile_cs_module") {
-        response = BuildCompileCsModuleResponse(request, GetModuleHandleW(nullptr));
-    } else {
-        std::ostringstream out;
-        out << "{\n";
-        out << "  \"status\": \"error\",\n";
-        out << "  \"message\": \"unsupported command\",\n";
-        out << "  \"command\": \"" << JsonEscape(request.command) << "\"\n";
-        out << "}\n";
-        response = out.str();
-    }
+        if (first_request && request.delay_ms > 0) {
+            Sleep(request.delay_ms);
+        }
+        first_request = false;
+        last_request_id = request.request_id;
 
-    WriteUtf8File(response_path, response);
+        std::string response;
+        if (request.command == "probe") {
+            response = BuildProbeResponse(request, GetModuleHandleW(nullptr));
+        } else if (request.command == "compile_cs_entry") {
+            response = BuildCompileCsEntryResponse(request, GetModuleHandleW(nullptr));
+        } else if (request.command == "compile_cs_module") {
+            response = BuildCompileCsModuleResponse(request, GetModuleHandleW(nullptr));
+        } else if (request.command == "diagnose_cs_module") {
+            response = BuildDiagnoseCsModuleResponse(request, GetModuleHandleW(nullptr));
+        } else if (request.command == "shutdown") {
+            std::ostringstream out;
+            out << "{\n";
+            out << "  \"status\": \"ok\",\n";
+            out << "  \"request_id\": " << request.request_id << ",\n";
+            out << "  \"command\": \"shutdown\"\n";
+            out << "}\n";
+            response = out.str();
+            WriteUtf8File(response_path, response);
+            break;
+        } else {
+            std::ostringstream out;
+            out << "{\n";
+            out << "  \"status\": \"error\",\n";
+            out << "  \"request_id\": " << request.request_id << ",\n";
+            out << "  \"message\": \"unsupported command\",\n";
+            out << "  \"command\": \"" << JsonEscape(request.command) << "\"\n";
+            out << "}\n";
+            response = out.str();
+        }
+
+        WriteUtf8File(response_path, response);
+        if (!session_mode) {
+            break;
+        }
+    }
     return 0;
 }
 

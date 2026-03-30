@@ -227,11 +227,11 @@
   {
     "script_func_id": -26,
     "index": 25,
-    "api_name": "StringBuffer_CreateFromRange",
+    "api_name": "StringBuffer_CreateConcat",
     "api_addr": "0x7e1850",
     "confidence": "medium",
     "source": "fnptr-name",
-    "note": "runtime extraction with launch.exe paused at breakpoint"
+    "note": "renamed after IDA verification: registered as string@ f(const string &in, const string &in) and implemented via StringBuffer_CopyAndAppend"
   },
   {
     "script_func_id": -27,

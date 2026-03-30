@@ -17,6 +17,7 @@ struct Options {
     DWORD timeout_ms = 20000;
     DWORD inject_delay_ms = 1500;
     bool kill_after = true;
+    bool session_mode = false;
 };
 
 bool FileExists(const std::wstring &path) {
@@ -46,6 +47,11 @@ std::wstring ParentDirectory(const std::wstring &path) {
         return L".";
     }
     return path.substr(0, pos);
+}
+
+UINT ConfigureErrorModeForBatch() {
+    const UINT flags = SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX | SEM_NOOPENFILEERRORBOX;
+    return SetErrorMode(flags);
 }
 
 uintptr_t GetRemoteModuleBase(DWORD pid, const wchar_t *module_name) {
@@ -188,6 +194,9 @@ bool ParseArgs(int argc, wchar_t **argv, Options *options) {
             options->inject_delay_ms = static_cast<DWORD>(_wtoi(argv[++i]));
         } else if (arg == L"--keep-process") {
             options->kill_after = false;
+        } else if (arg == L"--session") {
+            options->session_mode = true;
+            options->kill_after = false;
         }
     }
     options->exe_path = AbsolutePath(options->exe_path);
@@ -221,6 +230,9 @@ int wmain(int argc, wchar_t **argv) {
 
     _wputenv_s(L"PAL4_REAL_COMPILE_REQUEST", options.request_path.c_str());
     _wputenv_s(L"PAL4_REAL_COMPILE_RESPONSE", options.response_path.c_str());
+    _wputenv_s(L"PAL4_REAL_COMPILE_SESSION", options.session_mode ? L"1" : L"0");
+
+    const UINT previous_error_mode = ConfigureErrorModeForBatch();
 
     STARTUPINFOW si = {};
     si.cb = sizeof(si);
@@ -238,6 +250,7 @@ int wmain(int argc, wchar_t **argv) {
             workdir.c_str(),
             &si,
             &pi)) {
+        SetErrorMode(previous_error_mode);
         std::wcerr << L"CreateProcessW failed: " << GetLastError() << L"\n";
         return 6;
     }
@@ -282,5 +295,6 @@ int wmain(int argc, wchar_t **argv) {
     }
     CloseHandle(pi.hThread);
     CloseHandle(pi.hProcess);
+    SetErrorMode(previous_error_mode);
     return exit_code;
 }

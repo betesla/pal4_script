@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>PAL4 CSB Structure Viewer</title>
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <div class="page-shell">
+      <aside class="sidebar">
+        <div class="brand">
+          <div class="brand-kicker">PAL4 Script Parser</div>
+          <h1>CSB 结构查看器</h1>
+          <p>基于现有 `probe` / `list-functions` 实时展示二进制结构。</p>
+        </div>
+
+        <div class="panel">
+          <label class="field-label" for="file-filter">筛选文件</label>
+          <input id="file-filter" type="search" placeholder="输入文件名…" />
+          <button id="refresh-files" class="ghost-button">刷新列表</button>
+        </div>
+
+        <div class="panel file-panel">
+          <div class="panel-title">CSB 文件</div>
+          <div id="file-list" class="file-list"></div>
+        </div>
+
+        <div class="panel status-panel">
+          <div class="panel-title">状态</div>
+          <div id="status-box" class="status-box">正在连接本地查看器…</div>
+        </div>
+      </aside>
+
+      <main class="content">
+        <section class="hero">
+          <div>
+            <div class="eyebrow">Structure Lens</div>
+            <h2 id="hero-title">选择一个 `.csb` 文件</h2>
+            <p id="hero-subtitle">左侧选择文件后，会实时调用本地运行时并展示结构、函数表与复杂记录。</p>
+          </div>
+          <div class="hero-actions">
+            <button id="reload-current" class="primary-button" disabled>重新解析</button>
+          </div>
+        </section>
+
+        <section id="loading-banner" class="loading-banner hidden">正在读取结构…</section>
+
+        <section class="card-grid">
+          <article class="metric-card"><div class="metric-label">函数表来源</div><div id="metric-source" class="metric-value">-</div></article>
+          <article class="metric-card"><div class="metric-label">函数数量</div><div id="metric-functions" class="metric-value">-</div></article>
+          <article class="metric-card"><div class="metric-label">Complex 函数记录</div><div id="metric-complex" class="metric-value">-</div></article>
+          <article class="metric-card"><div class="metric-label">TypeInfo 总数</div><div id="metric-typeinfo" class="metric-value">-</div></article>
+          <article class="metric-card"><div class="metric-label">文件大小</div><div id="metric-size" class="metric-value">-</div></article>
+          <article class="metric-card"><div class="metric-label">结构校验</div><div id="metric-layout" class="metric-value">-</div></article>
+        </section>
+
+        <section class="two-column">
+          <article class="panel large-panel">
+            <div class="panel-head"><h3>顶层信息</h3></div>
+            <div id="summary-grid" class="summary-grid"></div>
+          </article>
+
+          <article class="panel large-panel">
+            <div class="panel-head"><h3>TypeInfo 统计</h3></div>
+            <div id="typeinfo-grid" class="summary-grid"></div>
+          </article>
+        </section>
+
+        <section class="panel">
+          <div class="panel-head"><h3>分块表</h3></div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>块名</th><th>Start</th><th>End</th><th>Size</th><th>Count</th></tr></thead>
+              <tbody id="blocks-body"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <section class="two-column">
+          <article class="panel large-panel">
+            <div class="panel-head"><h3>函数表</h3><button id="load-disasm" class="ghost-button" disabled>查看反汇编</button></div>
+            <div class="field-stack">
+              <label class="field-label" for="function-select">函数</label>
+              <select id="function-select"></select>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>ID</th><th>Name</th><th>Entry</th><th>VM Bytes</th><th>Record Offset</th></tr></thead>
+                <tbody id="functions-body"></tbody>
+              </table>
+            </div>
+          </article>
+
+          <article class="panel large-panel">
+            <div class="panel-head"><h3>反汇编预览</h3></div>
+            <pre id="disasm-output" class="code-panel">选择函数后点击“查看反汇编”。</pre>
+          </article>
+        </section>
+
+        <section class="panel">
+          <div class="panel-head"><h3>Complex Records</h3></div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Offset</th><th>Name</th><th>Compact Offset</th><th>Field 0x38</th><th>TypeInfo</th><th>VM Bytes</th><th>Pair Count</th><th>Tail Count</th></tr></thead>
+              <tbody id="complex-body"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <section class="two-column">
+          <article class="panel large-panel">
+            <div class="panel-head"><h3>字符串与标识</h3></div>
+            <div class="chip-section"><div class="chip-group-title">Runtime Strings</div><div id="runtime-strings" class="chip-group"></div></div>
+            <div class="chip-section"><div class="chip-group-title">String Identifiers</div><div id="string-identifiers" class="chip-group"></div></div>
+            <div class="chip-section"><div class="chip-group-title">Raw CSB Identifiers</div><div id="raw-identifiers" class="chip-group"></div></div>
+          </article>
+
+          <article class="panel large-panel">
+            <div class="panel-head"><h3>Blob / Module 数据</h3></div>
+            <div class="chip-section"><div class="chip-group-title">Blob Sizes</div><div id="blob-sizes" class="chip-group"></div></div>
+            <div class="chip-section"><div class="chip-group-title">Module Tail Values</div><div id="module-values" class="chip-group"></div></div>
+            <div class="chip-section"><div class="chip-group-title">Method Names</div><div id="method-names" class="chip-group"></div></div>
+          </article>
+        </section>
+
+        <section class="panel">
+          <div class="panel-head"><h3>原始 Probe JSON</h3></div>
+          <pre id="raw-json" class="code-panel">尚未加载。</pre>
+        </section>
+      </main>
+    </div>
+
+    <script src="./app.js" defer></script>
+  </body>
+</html>

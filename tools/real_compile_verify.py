@@ -65,7 +65,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="Probe original PAL4 launch.exe through an injected x86 bridge DLL.")
     parser.add_argument(
         "--command",
-        choices=["probe", "compile-cs-entry", "compile-cs-module"],
+        choices=["probe", "compile-cs-entry", "compile-cs-module", "diagnose-cs-module"],
         default="probe",
         help="bridge command to execute",
     )
@@ -93,7 +93,7 @@ def main() -> int:
 
     host_exe, bridge_dll = resolve_bridge_binaries(args.skip_build)
     args.out.parent.mkdir(parents=True, exist_ok=True)
-    request_path = (args.out.parent / "probe_request.txt").resolve()
+    request_path = (args.out.parent / f"{args.out.stem}.request.txt").resolve()
     response_path = args.out.resolve()
     if response_path.exists():
         response_path.unlink()
@@ -102,7 +102,11 @@ def main() -> int:
         "command": (
             "probe"
             if args.command == "probe"
-            else ("compile_cs_entry" if args.command == "compile-cs-entry" else "compile_cs_module")
+            else (
+                "compile_cs_entry"
+                if args.command == "compile-cs-entry"
+                else ("compile_cs_module" if args.command == "compile-cs-module" else "diagnose_cs_module")
+            )
         ),
         "delay_ms": str(args.delay_ms),
         "force_cs_mode": "1" if args.force_cs_mode else "0",
@@ -123,9 +127,9 @@ def main() -> int:
             request_values["call_script_initialize"] = "1"
         if not args.cleanup_scripts:
             request_values["cleanup_scripts"] = "1"
-    elif args.command == "compile-cs-module":
+    elif args.command in {"compile-cs-module", "diagnose-cs-module"}:
         if not args.file_path or not args.module_name:
-            raise SystemExit("--command compile-cs-module requires --file-path and --module-name")
+            raise SystemExit(f"--command {args.command} requires --file-path and --module-name")
         request_values["file_path"] = str(args.file_path.resolve())
         request_values["module_name"] = args.module_name
         if args.script_name:

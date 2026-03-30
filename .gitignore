@@ -1,3 +1,15 @@
-__pycache__
-test_report.txt
+# Build and test outputs
 .test_tmp/
+tests/reports/
+pal4_runtime_gcc.exe
+
+# Local Python caches
+__pycache__/
+
+# Local reports / backups
+test_report.txt
+datas/*备份
+db/Pal4db.json
+datas/
+*.obj
+*.exe

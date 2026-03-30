@@ -24,6 +24,7 @@
 - [pal4_real_compile_host.cpp](/I:/PAL4/projects/pal4_script_parser/native/real_compile_bridge/pal4_real_compile_host.cpp)
 - [build_real_compile_bridge.ps1](/I:/PAL4/projects/pal4_script_parser/tools/build_real_compile_bridge.ps1)
 - [real_compile_verify.py](/I:/PAL4/projects/pal4_script_parser/tools/real_compile_verify.py)
+- [real_compile_session.py](/I:/PAL4/projects/pal4_script_parser/tools/real_compile_session.py)
 
 当前 bridge 已实现 3 个命令：
 
@@ -31,12 +32,34 @@
 - `compile_cs_entry`
 - `compile_cs_module`
 
+并且 batch 主线现在不再是“每编一份脚本就重开一次 `launch.exe`”，而是：
+
+- 启动一次真实进程
+- 注入一次 DLL
+- 后续通过同一组 request/response 文件在进程内连续发多条 compile 请求
+- 每次请求结束后仍调用引擎自己的 `cleanup_scripts`
+- 只有整批结束后才真正杀进程
+
+如果整批 `37` 份在单次会话里容易超时，当前 batch 包装器已经支持按排序后的源文件列表切块：
+
+- `--offset N`
+- `--limit K`
+
+推荐直接按 `5` 份一组推进，例如：
+
+- `--offset 0 --limit 5`
+- `--offset 5 --limit 5`
+- `--offset 10 --limit 5`
+
+并且 host / bridge 现在都会在 batch 模式下设置安静错误模式，尽量把 `abnormal program termination` 这类桌面阻塞对话框压成可收集的失败结果，而不是把整批会话挂住。
+
 其中：
 
 - `probe` 已稳定跑通
 - `compile_cs_entry` 已实测跑通最小脚本
 - `compile_cs_module` 已实测跑通最小模块
 - 已新增批量包装脚本，可直接对目录做真实模块级验证
+- 当前批量包装脚本已切到 session 复用模式，不再为每个文件重开游戏进程
 
 ## 3. 已证实的真实桥接能力
 
@@ -150,37 +173,127 @@
 
 ### 5.2 目前最关键的真实失败样本已经出现
 
-这轮已经跑出了两组非常有价值的真实样本：
+这轮已经先后跑出了两阶段真实样本，口径需要区分：
 
-- 真实目录 `I:\Games\PAL4_game\gamedata\editData\script`
-  - `script.cs`: pass
-  - `Q01.cs`: pass
-  - `Music.cs`: fail
-- 当前 `pal4-structured` 复制样本
-  - `script`: pass
-  - `Music`: pass
-  - `Q01`: fail
+1. 较早的一次性样本：
+   - 真实目录 `I:\Games\PAL4_game\gamedata\editData\script`
+     - `script.cs`: pass
+     - `Q01.cs`: pass
+     - `Music.cs`: fail
+   - 当前 `pal4-structured` 复制样本
+     - `script`: pass
+     - `Music`: pass
+     - `Q01`: fail
 
-其中最关键的是结构化 `Q01`：
+2. 更新后的 5 次采样 compare：
+   - 结果见 [structured_vs_live_attempt5/summary.json](/I:/PAL4/projects/pal4_script_parser/.test_tmp/real_compile_compare/structured_vs_live_attempt5/summary.json)
+   - 当前结论：
+     - candidate `script / Q01 / Music` 全部 `5/5` 成功，稳定
+     - baseline `Q01` 也是 `5/5` 成功，稳定
+     - baseline `Music` 是 `0/5` 成功，稳定失败
+     - baseline `script` 是 `4/5` 成功，存在轻微非确定性
 
-- `execute_module_ok = false`
-- `execute_module_seh = 0xC0000005`
-- 但 `function_count_module_name = 31`
+所以目前最可靠的 compare 结论已经从：
 
-这说明：
+- `Q01 = regression`
 
-- `Q01` 不是“一上来就完全编不进去”
-- 更像是“模块编译和部分函数注册已经发生，但执行/后处理阶段还有崩点”
+修正为：
 
-下轮继续时，应该优先围绕这类“大模块部分成功后在 execute 阶段崩”的现象去缩问题，而不是回到最小样本。
+- `Q01` 当前在 repeated sampling 下并不是稳定 regression
+- `Music` 是稳定 improvement
+- live baseline 自身在 `script.cs` 上有轻微 wobble
+
+另外，这轮已经把当前 `37` 份 `pal4-structured` 全量候选也丢进真实编译链做了 `attempt-count=2` 批量验证：
+
+- 结果见 [structured_all_attempt2_run/summary.json](/I:/PAL4/projects/pal4_script_parser/.test_tmp/real_compile_batch/structured_all_attempt2_run/summary.json)
+- 当前总览：
+  - `37` 份里 `10` 份 compile_success
+  - `27` 份 compile_failed
+  - `19` 份 compile_unstable
+- 当前稳定通过：
+  - `M12`
+  - `M15`
+  - `M16`
+  - `Music`
+  - `Q05`
+  - `Q08`
+  - `script`
+  - `worldMap`
+- 当前不稳定但曾通过：
+  - `M18`
+  - `Q12`
+- 当前稳定失败：
+  - `M09`
+  - `M13`
+  - `M19`
+  - `M20`
+  - `Q02`
+  - `Q03`
+  - `Q04`
+  - `Q09`
+  - `Q10`
+  - `Q14`
+
+这说明主线优先级已经可以重新排：
+
+- 第一优先级：稳定失败模块
+- 第二优先级：不稳定模块
+- 第三优先级：稳定通过模块只做抽样复核
+
+另外，本轮新增了真正的 candidate vs baseline 对比工具：
+
+- [real_compile_compare.py](/I:/PAL4/projects/pal4_script_parser/tools/real_compile_compare.py)
+- 代表结果：
+  - [structured_vs_live/summary.json](/I:/PAL4/projects/pal4_script_parser/.test_tmp/real_compile_compare/structured_vs_live/summary.json)
+
+当前 repeated-sample 对比结论是：
+
+- `script`: matched pass，但 baseline unstable
+- `Music`: improvement
+- `Q01`: matched pass
+
+也就是说，当前最该继续扩大的不是 `Q01` 单点 bisect，而是 repeated-sample compare 的覆盖面。
+
+本轮还把 `Q01` 再向函数级缩了一层，但这个结论现在必须降级为“待复核的旧线索”：
+
+- staged diagnose 结果表明：
+  - live `Q01` 在 `ResetAndCleanupAll -> BuildAndProcess -> FinalizePreprocessing -> ResetAndCleanup` 这条拆开的链上是通过的
+  - structured `Q01` 在同一条 staged 链上失败点落在 `BuildAndProcess`
+- 之后通过“保留部分真实函数体，其余替成 `return;` stub”的方式做二分，曾一度把 structured `Q01` 的失败范围缩到：
+  - `func2005`
+  - `func2006`
+  - `func2007`
+  - `func2008`
+
+但后续对“字节完全相同”的 `Q01` 变体反复跑 real compile，已经观察到 pass/fail 翻转。
+所以 `func2005..func2008` 目前不能再当作稳定根因，只能视为旧线索。
+
+并且已经排除了几条常见假设：
+
+- 不是 UTF-8 BOM
+- 不是行尾注释本身
+- `func2006` 里那条显眼的富文本 `giTalk(...)` 字符串，简化后仍然会失败
+
+这轮又多钉死了一层：
+
+- bridge 已在 `execute_module` SEH 时自动回退到：
+  - `scriptGetOrCreateScriptData`
+  - `CSB_ScriptData_CompileAndExecute`
+- 但 `Q01` 在这条更底层路径上仍然是同样的 `0xC0000005`
+
+所以当前最值得继续打的点已经改成：
+
+- 先把 repeated-sample compare 扩到更多结构化样本
+- 只有在某个模块能稳定复现 regression 时，再回到 source-shape 最小化
 
 ## 6. 当前推荐的下一步
 
 后续最优先顺序：
 
 1. 继续保留 `compile_cs_entry / compile_cs_module` 这两条 smoke 基线
-2. 把真实重建源码目录喂给新的批量包装器
-3. 再根据整批失败样本去细化命名映射、脚本路径映射和回编兼容性问题
+2. 先优先处理当前“稳定失败”的结构化模块
+3. 再处理 `compile_unstable` 的模块
+4. 只对能稳定复现的 regression 再做 source-shape 最小化
 
 如果后续更大脚本在 `scriptExecuteModule` 上出现不稳定，再改走：
 

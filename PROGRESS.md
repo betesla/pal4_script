@@ -451,3 +451,224 @@
     - `execute_module_seh = 0xC0000005`
     - 但 `function_count_module_name = 31`
   - 这说明大模块在当前真实回编链上已经不是“完全没编进去”，而是“至少部分编译/注册成功，之后在执行或后处理阶段崩掉”
+- 2026-03-29：已把 `Q01` 的真实失败样本再向下拆了一层
+  - 当前 bridge 在 `scriptExecuteModule(...)` SEH 时，会自动补做：
+    - `scriptGetOrCreateScriptData(...)`
+    - `CSB_ScriptData_CompileAndExecute(...)`
+  - 代表结果见：
+    - [q01_structured_compile_result.json](/I:/PAL4/projects/pal4_script_parser/.test_tmp/real_compile_bridge/q01_structured_compile_result.json)
+  - 当前结论：
+    - `scriptExecuteModule` 路径 SEH
+    - 直接 `CSB_ScriptData_CompileAndExecute` 路径也同样 SEH
+    - 但 `function_count_module_name = 31`
+  - 这基本把“问题在 `scriptExecuteModule` 壳函数包装上”这条怀疑降到了次要位置
+  - 下一步更应优先盯：
+    - `CSB_ScriptData_CompileAndExecute`
+    - `ScriptBuilder_BuildAndProcess`
+    - `scriptFinalizePreprocessing / ScriptData_ResetAndCleanup`
+- 2026-03-29：真实回编这条线新增了 candidate vs baseline 对比工具 [real_compile_compare.py](/I:/PAL4/projects/pal4_script_parser/tools/real_compile_compare.py)
+  - 该工具会分别跑 candidate 与 baseline 两个目录，然后输出 `regressions / improvements / matched_pass / matched_fail`
+  - 当前已支持 `--skip-build`，避免每次 compare 重编 bridge
+  - [smoke_real_compile_compare.ps1](/I:/PAL4/projects/pal4_script_parser/tests/smoke_real_compile_compare.ps1) 现已通过，并且 smoke 样本改成了无 BOM 文本，避免编码差异污染 regression 判断
+  - 真实对比结果见 [structured_vs_live/summary.json](/I:/PAL4/projects/pal4_script_parser/.test_tmp/real_compile_compare/structured_vs_live/summary.json)
+  - 当前结论：
+    - `script`: matched pass
+    - `Music`: improvement
+    - `Q01`: regression
+  - 因此，真实回编主线当前最值得继续啃的对象已经从 `Music` 收敛回 `Q01`
+- 2026-03-29：`Q01` regression 又继续向下收窄到了函数级
+  - `diagnose_cs_module` 现已补到能显式观察 `ResetAndCleanupAll` 前后状态：
+    - `processed_flag_before / after_pre_reset`
+    - `build_context_ptr_before / after_pre_reset`
+    - `script_engine_ptr_before / after_pre_reset`
+  - 代表结果：
+    - [q01_live_diagnose_current.json](/I:/PAL4/projects/pal4_script_parser/.test_tmp/real_compile_bridge/q01_live_diagnose_current.json)
+    - [q01_structured_diagnose_current.json](/I:/PAL4/projects/pal4_script_parser/.test_tmp/real_compile_bridge/q01_structured_diagnose_current.json)
+  - 当前 staged 诊断结论：
+    - live `Q01` 在 `ResetAndCleanupAll -> BuildAndProcess -> FinalizePreprocessing -> ResetAndCleanup` 上通过
+    - structured `Q01` 在同一条 staged 流上失败点落在 `BuildAndProcess`
+  - 之后通过“真实函数体 + stub 其余函数”的二分缩小：
+    - 前 15 个函数真体 + 后半 stub：通过
+    - 后半真体 + 前半 stub：通过
+    - 继续收窄后，当前失败范围锁到：
+      - `func2005`
+      - `func2006`
+      - `func2007`
+      - `func2008`
+  - 代表结果：
+    - [Q01_q31_result.json](/I:/PAL4/projects/pal4_script_parser/.test_tmp/real_compile_bisect/Q01_q31_result.json)
+    - [Q01_q32_result.json](/I:/PAL4/projects/pal4_script_parser/.test_tmp/real_compile_bisect/Q01_q32_result.json)
+    - [Q01_func2005_result.json](/I:/PAL4/projects/pal4_script_parser/.test_tmp/real_compile_bisect/Q01_func2005_result.json)
+    - [Q01_func2006_result.json](/I:/PAL4/projects/pal4_script_parser/.test_tmp/real_compile_bisect/Q01_func2006_result.json)
+    - [Q01_func2007_result.json](/I:/PAL4/projects/pal4_script_parser/.test_tmp/real_compile_bisect/Q01_func2007_result.json)
+    - [Q01_func2008_result.json](/I:/PAL4/projects/pal4_script_parser/.test_tmp/real_compile_bisect/Q01_func2008_result.json)
+  - 已排除：
+    - 行尾注释不是立即触发点
+    - `func2006` 那条带 `<colour ...>` 的 `giTalk(...)` 字符串不是单一触发点
+  - 当前最值钱的下一步是继续对 `func2005..func2008` 做更细的 source-shape 最小化
+- 2026-03-29：real compile 批量验证已升级为 repeated-sample 口径，避免继续被一次性结果误导
+  - [real_compile_batch_verify.py](/I:/PAL4/projects/pal4_script_parser/tools/real_compile_batch_verify.py) 新增：
+    - `--attempt-count`
+    - `attempt_history`
+    - `compile_success_count / compile_failure_count`
+    - `compile_unstable`
+  - [real_compile_compare.py](/I:/PAL4/projects/pal4_script_parser/tools/real_compile_compare.py) 新增：
+    - `--attempt-count`
+    - `unstable_candidate / unstable_baseline / unstable_either`
+  - [smoke_real_compile_batch_verify.ps1](/I:/PAL4/projects/pal4_script_parser/tests/smoke_real_compile_batch_verify.ps1) 已升级为锁定 `attempt-count=2`
+  - [smoke_real_compile_compare.ps1](/I:/PAL4/projects/pal4_script_parser/tests/smoke_real_compile_compare.ps1) 已升级为锁定 `attempt-count=2`、`unstable_*` 字段存在，且仍能识别 `Beta` 这个真实 regression
+  - 最新 repeated-sample compare 结果见：
+    - [structured_vs_live_attempt5/summary.json](/I:/PAL4/projects/pal4_script_parser/.test_tmp/real_compile_compare/structured_vs_live_attempt5/summary.json)
+  - 当前 5 次采样的可靠结论：
+    - candidate `script / Q01 / Music` 都是 `5/5` 成功，稳定
+    - baseline `Q01` 是 `5/5` 成功，稳定
+    - baseline `Music` 是 `0/5` 成功，稳定失败
+    - baseline `script` 是 `4/5` 成功，存在轻微非确定性
+  - 因此此前“一次性 compare 里 `Q01` 是 regression”的判断已被推翻；当前更准确的结论是：
+    - `Music` 是稳定 improvement
+    - `Q01` 当前不是稳定 regression
+    - 后续只有在 repeated-sample 下重新稳定复现失败时，才值得继续对 `func2005..func2008` 做 source-shape 最小化
+- 2026-03-29：已对当前 `37` 份 `pal4-structured` 候选跑完整体真实回编批次（`attempt-count=2`）
+  - 结果见：
+    - [structured_all_attempt2_run/summary.json](/I:/PAL4/projects/pal4_script_parser/.test_tmp/real_compile_batch/structured_all_attempt2_run/summary.json)
+    - [structured_all_attempt2_run/SUMMARY.md](/I:/PAL4/projects/pal4_script_parser/.test_tmp/real_compile_batch/structured_all_attempt2_run/SUMMARY.md)
+  - 当前总览：
+    - `files = 37`
+    - `success = 10`
+    - `failed = 27`
+    - `unstable = 19`
+  - 当前稳定通过：
+    - `M12 / M15 / M16 / Music / Q05 / Q08 / script / worldMap`
+  - 当前不稳定但曾通过：
+    - `M18 / Q12`
+  - 当前稳定失败：
+    - `M09 / M13 / M19 / M20 / Q02 / Q03 / Q04 / Q09 / Q10 / Q14`
+  - 其余失败样本目前属于“失败形态不稳定”，例如：
+    - `M01 / M02 / M03 / M04 / M05 / M06 / M07 / M08 / M10 / M11 / M14 / M17 / Q01 / Q06 / Q07 / Q11 / Q13`
+  - 这说明真实回编主线已经可以按优先级切分：
+    - 先打稳定失败模块
+    - 再打不稳定模块
+    - 已稳定通过模块先不动
+- 2026-03-29：real compile batch 已切到“单次注入、进程内连续编译”的 session 复用模式
+  - 新增 [real_compile_session.py](/I:/PAL4/projects/pal4_script_parser/tools/real_compile_session.py)
+  - [pal4_real_compile_host.cpp](/I:/PAL4/projects/pal4_script_parser/native/real_compile_bridge/pal4_real_compile_host.cpp) 新增 `--session`
+  - [pal4_real_compile_bridge.cpp](/I:/PAL4/projects/pal4_script_parser/native/real_compile_bridge/pal4_real_compile_bridge.cpp) 现在支持：
+    - `request_id`
+    - session 循环处理多条 request
+    - `shutdown` 命令
+  - [real_compile_batch_verify.py](/I:/PAL4/projects/pal4_script_parser/tools/real_compile_batch_verify.py) 不再为每个文件重开 `launch.exe`
+  - 它现在会：
+    - 启动一次真实进程
+    - 对整批文件在同一 pid 内连续发送 `compile_cs_module`
+    - 每次请求后调用引擎内 `cleanup_scripts`
+    - 整批结束后再关闭进程
+  - [smoke_real_compile_batch_verify.ps1](/I:/PAL4/projects/pal4_script_parser/tests/smoke_real_compile_batch_verify.ps1) 已新增断言：
+    - 同一批次两个模块的 `pid` 必须相同
+- 2026-03-29：考虑到真实回编批次在单次会话里可能超时，[real_compile_batch_verify.py](/I:/PAL4/projects/pal4_script_parser/tools/real_compile_batch_verify.py) 已新增 `--offset`
+  - 现在可与既有 `--limit` 组合，按排序后的源文件列表稳定切块，例如：
+    - `--offset 0 --limit 5`
+    - `--offset 5 --limit 5`
+    - `--offset 10 --limit 5`
+  - `summary.json` 现会额外写出：
+    - `offset`
+    - `limit`
+    - `selected_files`
+  - [smoke_real_compile_batch_verify.ps1](/I:/PAL4/projects/pal4_script_parser/tests/smoke_real_compile_batch_verify.ps1) 已升级为验证切块选择行为与 session pid 复用同时成立
+- 2026-03-29：为减少真实回编批次被桌面崩溃对话框阻塞，[pal4_real_compile_host.cpp](/I:/PAL4/projects/pal4_script_parser/native/real_compile_bridge/pal4_real_compile_host.cpp) 与 [pal4_real_compile_bridge.cpp](/I:/PAL4/projects/pal4_script_parser/native/real_compile_bridge/pal4_real_compile_bridge.cpp) 现都会在 batch 路径设置安静错误模式
+  - 目标是尽量把 `abnormal program termination` 一类弹窗压成 JSON 里的失败结果，而不是把整批 session 卡死
+- 2026-03-29：`37` 份 `structured_all_attempt2_sources` 已按 `5` 份一块重新跑成 8 个 chunk
+  - 结果目录：
+    - [structured_all_attempt2_chunk01](/I:/PAL4/projects/pal4_script_parser/.test_tmp/real_compile_batch/structured_all_attempt2_chunk01)
+    - [structured_all_attempt2_chunk02](/I:/PAL4/projects/pal4_script_parser/.test_tmp/real_compile_batch/structured_all_attempt2_chunk02)
+    - [structured_all_attempt2_chunk03](/I:/PAL4/projects/pal4_script_parser/.test_tmp/real_compile_batch/structured_all_attempt2_chunk03)
+    - [structured_all_attempt2_chunk04](/I:/PAL4/projects/pal4_script_parser/.test_tmp/real_compile_batch/structured_all_attempt2_chunk04)
+    - [structured_all_attempt2_chunk05](/I:/PAL4/projects/pal4_script_parser/.test_tmp/real_compile_batch/structured_all_attempt2_chunk05)
+    - [structured_all_attempt2_chunk06](/I:/PAL4/projects/pal4_script_parser/.test_tmp/real_compile_batch/structured_all_attempt2_chunk06)
+    - [structured_all_attempt2_chunk07](/I:/PAL4/projects/pal4_script_parser/.test_tmp/real_compile_batch/structured_all_attempt2_chunk07)
+    - [structured_all_attempt2_chunk08](/I:/PAL4/projects/pal4_script_parser/.test_tmp/real_compile_batch/structured_all_attempt2_chunk08)
+- 2026-03-29：`real_compile_batch_verify.py` 现已在“失败后继续复用”与“避免污染后续结果”之间做折中
+  - 新增 `session_requires_restart(...)`
+  - 当前会在这些条件下自动重启 session 后再继续下一份：
+    - `add_source_seh / execute_module_seh / direct_compile_seh != 0`
+    - `function_count_module_name < 0`
+    - `compile_success = false` 且 `script_data_processed_flag_after = 0`
+  - 这意味着平时仍复用同一个 `launch.exe`，但一旦判断脚本引擎已进入脏状态，就会主动换新进程
+- 2026-03-29：`chunk05` 的根因已从“整块都失败”收敛成两类
+  - 原始 [structured_all_attempt2_chunk05](/I:/PAL4/projects/pal4_script_parser/.test_tmp/real_compile_batch/structured_all_attempt2_chunk05) 中 `Music / Q01 / Q02 / Q03 / Q04` 全失败
+  - 加入 restart-on-failure 后，partial rerun 现已确认：
+    - [Music](/I:/PAL4/projects/pal4_script_parser/.test_tmp/real_compile_batch/structured_all_attempt2_chunk05_rerun/results/Music.json) 可通过
+    - [Q01](/I:/PAL4/projects/pal4_script_parser/.test_tmp/real_compile_batch/structured_all_attempt2_chunk05_rerun/results/Q01.json) 可通过
+    - [Q02 / Q03 / Q04](/I:/PAL4/projects/pal4_script_parser/.test_tmp/real_compile_batch/structured_all_attempt2_chunk05_tail/summary.json) 仍是 fresh-session 下的真实失败
+  - 所以这块当前应拆解为：
+    - contamination-sensitive：`Music / Q01`
+    - real remaining failures：`Q02 / Q03 / Q04`
+- 2026-03-30：新增函数级真实回编二分工具 [real_compile_function_bisect.py](/I:/PAL4/projects/pal4_script_parser/tools/real_compile_function_bisect.py)
+  - 可解析顶层 PAL4 C 风格函数
+  - 能保留已有 generated stub，只继续二分当前仍为真体的函数
+  - 可直接把两半变体回送到真实 `launch.exe` 模块编译链
+  - 对应 smoke：[smoke_real_compile_function_bisect.ps1](/I:/PAL4/projects/pal4_script_parser/tests/smoke_real_compile_function_bisect.ps1)
+- 2026-03-30：`Q02` 已通过函数级 bisect 收敛到明确簇
+  - 第一轮结果：[Q02_round1/verify/summary.json](/I:/PAL4/projects/pal4_script_parser/.test_tmp/real_compile_bisect/Q02_round1/verify/summary.json)
+    - 前半真体通过
+    - 后半真体失败
+  - 继续二分后，当前已排除：
+    - `func4002..func4009` 通过
+    - `func4010..func4017` 通过
+    - `func5001..func5002` 通过
+  - 当前仍有两类未闭环问题：
+    - `func4018 / func4020 / func4021 / func4022`
+      - 4 个一起时失败
+      - `func4018+func4020` 与 `func4021+func4022` 各自都能通过
+      - 目前更像组合触发，而不是单函数独炸
+    - `func5003 / Buiness_Q02_5001 / Buiness_Q02_5003`
+      - 已进一步缩到以 `func5003` 为主嫌疑
+  - 代表结果：
+    - [Q02_round5b/verify/summary.json](/I:/PAL4/projects/pal4_script_parser/.test_tmp/real_compile_bisect/Q02_round5b/verify/summary.json)
+    - [Q02_round6a/verify/summary.json](/I:/PAL4/projects/pal4_script_parser/.test_tmp/real_compile_bisect/Q02_round6a/verify/summary.json)
+    - [Q02_round6b/verify/summary.json](/I:/PAL4/projects/pal4_script_parser/.test_tmp/real_compile_bisect/Q02_round6b/verify/summary.json)
+    - [Q02_round7/verify/summary.json](/I:/PAL4/projects/pal4_script_parser/.test_tmp/real_compile_bisect/Q02_round7/verify/summary.json)
+- 2026-03-30：`func5003` 已做函数内最小化试验
+  - 试验目录：[Q02_func5003_cases](/I:/PAL4/projects/pal4_script_parser/.test_tmp/real_compile_bisect/Q02_func5003_cases)
+  - 真实回编结果：[Q02_func5003_cases_run/summary.json](/I:/PAL4/projects/pal4_script_parser/.test_tmp/real_compile_bisect/Q02_func5003_cases_run/summary.json)
+  - 当前结论：
+    - `func5003_trade_only` 通过
+    - `func5003_no_callback` 通过
+    - `func5003_simple_packcheck` 失败
+    - `func5003_original` 失败
+  - 这说明 `func5003` 的主要嫌疑不在 `giStartTradeSystem(..., "Buiness_Q02_5003")` 这一类 callback 写法，而更像在 `giCheckPackProperty(...)` / 物品奖励分支 / `bool(...)` 这条逻辑形态
+- 2026-03-30：已把 `Q02/func5003` 的 compile-back 修复直接落回 [decompile_csb.py](/I:/PAL4/projects/pal4_script_parser/tools/decompile_csb.py)
+  - 新增源码行级重写：
+    - 压平 `if (bool(... ) == bool(1)) -> if (...)`
+    - 压平 `if (bool(...)) -> if (...)`
+    - 对“前一行把同一条件表达式存进 local，下一行立刻拿它做条件”的模式直接折成条件并删掉赋值
+  - 新增 smoke：[smoke_q02_compile_back_patterns.ps1](/I:/PAL4/projects/pal4_script_parser/tests/smoke_q02_compile_back_patterns.ps1)
+  - 当前 [q02_func5003_after_rewrite.structured.cs](/I:/PAL4/projects/pal4_script_parser/.test_tmp/q02_func5003_after_rewrite.structured.cs) 已恢复成：
+    - `if (giCheckPackProperty(3020, 5))`
+    - 不再出现 `bool(giCheckPackProperty(...))`
+    - 不再出现 `local_3 = giCheckPackProperty(...);`
+- 2026-03-30：继续对 `func5003` 的剩余最小化做了第二轮
+  - 试验目录：[Q02_func5003_cases2](/I:/PAL4/projects/pal4_script_parser/.test_tmp/real_compile_bisect/Q02_func5003_cases2)
+  - 结果：[Q02_func5003_cases2_run/summary.json](/I:/PAL4/projects/pal4_script_parser/.test_tmp/real_compile_bisect/Q02_func5003_cases2_run/summary.json)
+  - 当前更精确结论：
+    - `func5003_direct_if` 通过
+    - `func5003_assign_only` 通过
+    - `func5003_bool_eq_only` 失败
+    - `func5003_cached_local_if` 失败
+  - 这说明问题不在 `giCheckPackProperty(...)` 本身，而在：
+    - 显式 `bool(...)` 构造/比较
+    - 把 `giCheckPackProperty(...)` 先存进局部再拿局部做条件
+- 2026-03-30：第三轮最小化进一步拆开了“局部变量类型”和“bool 构造”两类怀疑
+  - 试验目录：[Q02_func5003_cases3](/I:/PAL4/projects/pal4_script_parser/.test_tmp/real_compile_bisect/Q02_func5003_cases3)
+  - 结果：[Q02_func5003_cases3_run/summary.json](/I:/PAL4/projects/pal4_script_parser/.test_tmp/real_compile_bisect/Q02_func5003_cases3_run/summary.json)
+  - 当前结论：
+    - `func5003_bool_local_const_if` 通过
+    - `func5003_direct_if` 通过
+    - `func5003_bool_eq_const` 失败
+    - `func5003_bool_cast_direct_if` 失败
+    - `func5003_int_local_if` 失败
+  - 这进一步说明：
+    - `bool` 局部变量本身不是毒点
+    - 真正危险的是 `bool(...)` 显式构造，以及“把 `giCheckPackProperty(...)` 返回值塞进局部再判断”的模式
+- 2026-03-30：整份 [Q02.cs](/I:/PAL4/projects/pal4_script_parser/.test_tmp/real_compile_batch/q02_after_rewrite_sources/Q02.cs) 已用新输出策略重新生成并回送真实编译链
+  - 结果：[q02_after_rewrite_run/summary.json](/I:/PAL4/projects/pal4_script_parser/.test_tmp/real_compile_batch/q02_after_rewrite_run/summary.json)
+  - 当前仍失败，说明 `func5003` 这一处虽然已经纠偏，但 `Q02` 还存在其它独立问题簇

@@ -16,19 +16,23 @@
 #include <unordered_map>
 #include <vector>
 
-#ifdef _WIN32
-#include <windows.h>
-#endif
+#include "pal4/csb_format.h"
 
 namespace fs = std::filesystem;
 
-struct FunctionInfo {
-    std::uint32_t function_id = 0;
-    std::string name;
-    std::uint32_t offset = 0;
-    std::uint32_t entry_hint = 0;
-    std::uint32_t entry_offset = 0;
-};
+using pal4::csb::CsbLayoutInfo;
+using pal4::csb::FunctionInfo;
+using pal4::csb::InfoStringTable;
+using pal4::csb::opcode_len;
+using pal4::csb::parse_function_table;
+using pal4::csb::parse_csb_string_table;
+using pal4::csb::parse_info_string_table;
+using pal4::csb::probe_csb_layout;
+using pal4::csb::read_file_bytes;
+using pal4::csb::read_i32;
+using pal4::csb::read_u16;
+using pal4::csb::read_u32;
+using pal4::csb::vm_opcode_len;
 
 struct Event {
     int step = 0;
@@ -40,20 +44,6 @@ struct Event {
     std::vector<std::string> inferred_strings;
     bool implemented = false;
 };
-
-static std::uint16_t read_u16(const std::vector<std::uint8_t>& d, std::size_t off) {
-    if (off + 2 > d.size()) return 0;
-    return static_cast<std::uint16_t>(d[off] | (d[off + 1] << 8));
-}
-
-static std::uint32_t read_u32(const std::vector<std::uint8_t>& d, std::size_t off) {
-    if (off + 4 > d.size()) return 0;
-    return static_cast<std::uint32_t>(d[off] | (d[off + 1] << 8) | (d[off + 2] << 16) | (d[off + 3] << 24));
-}
-
-static std::int32_t read_i32(const std::vector<std::uint8_t>& d, std::size_t off) {
-    return static_cast<std::int32_t>(read_u32(d, off));
-}
 
 static std::string json_escape(const std::string& s) {
     std::ostringstream out;
@@ -79,218 +69,12 @@ static std::string json_escape(const std::string& s) {
     return out.str();
 }
 
-static bool read_file_bytes(const fs::path& p, std::vector<std::uint8_t>& out) {
-    std::ifstream f(p, std::ios::binary);
-    if (!f) return false;
-    f.seekg(0, std::ios::end);
-    std::streamsize n = f.tellg();
-    if (n < 0) return false;
-    f.seekg(0, std::ios::beg);
-    out.resize(static_cast<std::size_t>(n));
-    if (n > 0) f.read(reinterpret_cast<char*>(out.data()), n);
-    return true;
-}
-
-static std::string bytes_to_hex(const std::vector<std::uint8_t>& bytes) {
-    std::ostringstream oss;
-    oss << "hex:";
-    for (std::size_t i = 0; i < bytes.size(); ++i) {
-        if (i) oss << ' ';
-        oss << std::hex << std::uppercase << std::setw(2) << std::setfill('0')
-            << static_cast<int>(bytes[i]);
-    }
-    return oss.str();
-}
-
-static std::string decode_ansi_to_utf8(const std::vector<std::uint8_t>& bytes) {
-    auto sanitize = [](const std::string& s) -> std::string {
-        std::string out;
-        out.reserve(s.size());
-        for (unsigned char c : s) {
-            if (c >= 0x20 || c == '\t' || c == '\r' || c == '\n') out.push_back(static_cast<char>(c));
-        }
-        return out;
-    };
-    if (bytes.empty()) return "";
-    bool ascii = true;
-    for (auto b : bytes) {
-        if (b >= 0x80) {
-            ascii = false;
-            break;
-        }
-    }
-    if (ascii) {
-        return sanitize(std::string(reinterpret_cast<const char*>(bytes.data()), bytes.size()));
-    }
-#ifdef _WIN32
-    const int wide_len = MultiByteToWideChar(
-        936, 0, reinterpret_cast<const char*>(bytes.data()), static_cast<int>(bytes.size()), nullptr, 0);
-    if (wide_len <= 0) return bytes_to_hex(bytes);
-    std::wstring wide(static_cast<std::size_t>(wide_len), L'\0');
-    if (MultiByteToWideChar(
-            936, 0, reinterpret_cast<const char*>(bytes.data()), static_cast<int>(bytes.size()),
-            wide.data(), wide_len) <= 0) {
-        return bytes_to_hex(bytes);
-    }
-    const int utf8_len = WideCharToMultiByte(
-        CP_UTF8, 0, wide.data(), wide_len, nullptr, 0, nullptr, nullptr);
-    if (utf8_len <= 0) return bytes_to_hex(bytes);
-    std::string utf8(static_cast<std::size_t>(utf8_len), '\0');
-    if (WideCharToMultiByte(
-            CP_UTF8, 0, wide.data(), wide_len, utf8.data(), utf8_len, nullptr, nullptr) <= 0) {
-        return bytes_to_hex(bytes);
-    }
-    return sanitize(utf8);
-#else
-    return sanitize(bytes_to_hex(bytes));
-#endif
-}
-
-static bool is_name_byte(std::uint8_t b) {
-    return (b >= '0' && b <= '9') || (b >= 'A' && b <= 'Z') || (b >= 'a' && b <= 'z') || b == '_';
-}
-
-static std::array<int, 0x7B> make_lengths() {
-    std::array<int, 0x7B> lens{};
-    // Raw CSB stream layout uses compact opcodes:
-    // no-imm:1, imm16:3, imm32:5, imm32+imm32:9.
-    lens.fill(1);
-    for (int op : {0x00,0x01,0x04,0x07,0x08,0x0D,0x40,0x5A,0x6F,0x70,0x71,0x76,0x77}) lens[op] = 3;
-    for (int op : {0x02,0x0C,0x0E,0x0F,0x10,0x41,0x5B,0x5C,0x5D,0x5E,0x5F,0x60,0x61,0x62,0x63,0x64,0x65,0x66,0x6A,0x6E,0x72,0x78,0x7A}) lens[op] = 5;
-    for (int op : {0x42,0x54,0x6D}) lens[op] = 9;
-    return lens;
-}
-
-static int opcode_len(std::uint8_t op, const std::vector<std::uint8_t>& data, std::size_t off) {
-    static const auto lens = make_lengths();
-    (void)data;
-    (void)off;
-    if (op > 0x7A) return 1;
-    return lens[op];
-}
-
-static std::vector<std::string> parse_info_strings(const fs::path& csb_path) {
-    fs::path info = csb_path;
-    info.replace_extension(".info");
-    std::vector<std::uint8_t> bytes;
-    std::vector<std::string> out;
-    if (!read_file_bytes(info, bytes)) return out;
-    std::size_t off = 0;
-    const std::size_t n = bytes.size();
-
-    auto read_cstr = [&](std::size_t start, std::size_t end) -> std::string {
-        if (end <= start || end > n) return "";
-        std::vector<std::uint8_t> tmp(bytes.begin() + static_cast<std::ptrdiff_t>(start), bytes.begin() + static_cast<std::ptrdiff_t>(end));
-        return decode_ansi_to_utf8(tmp);
-    };
-
-    // First string is usually script name.
-    std::size_t s0 = off;
-    while (off < n && bytes[off] != 0) ++off;
-    if (off > s0) {
-        std::string s = read_cstr(s0, off);
-        if (!s.empty()) out.push_back(s);
-    }
-    if (off < n && bytes[off] == 0) ++off;
-
-    // Skip 4-byte index field after script name.
-    if (off + 4 <= n) off += 4;
-    while (off < n && bytes[off] == 0) ++off;
-
-    // Remaining null-terminated strings.
-    while (off < n) {
-        std::size_t s = off;
-        while (off < n && bytes[off] != 0) ++off;
-        if (off > s) {
-            std::string t = read_cstr(s, off);
-            if (!t.empty()) out.push_back(t);
-        }
-        if (off < n) ++off;
-    }
-    return out;
-}
-
-static std::vector<FunctionInfo> parse_compact_functions(const std::vector<std::uint8_t>& data) {
-    std::vector<FunctionInfo> funcs;
-    auto plausible_opcode_start = [&](std::size_t p) -> bool {
-        if (p >= data.size()) return false;
-        const std::uint8_t op = data[p];
-        if (op > 0x7A) return false;
-        const int len = opcode_len(op, data, p);
-        if (len <= 0 || p + static_cast<std::size_t>(len) > data.size()) return false;
-        if (len == 3) {
-            const std::uint16_t imm = read_u16(data, p + 1);
-            switch (op) {
-            case 0x00:
-            case 0x01:
-                return imm <= 0x0400u;
-            case 0x04:
-            case 0x07:
-            case 0x08:
-            case 0x6F:
-            case 0x70:
-            case 0x71:
-            case 0x76:
-            case 0x77:
-                return imm <= 0x0800u;
-            case 0x0D:
-                return imm <= 0x0800u;
-            default:
-                break;
-            }
-        }
-        return true;
-    };
-    for (std::size_t off = 0; off + 17 < data.size(); ++off) {
-        std::uint32_t fid = read_u32(data, off);
-        std::uint32_t name_len = read_u32(data, off + 4);
-        if (!(fid > 0 && fid < 0x10000 && name_len >= 3 && name_len <= 64)) continue;
-        std::size_t name_start = off + 8;
-        std::size_t name_end = name_start + name_len;
-        if (name_end + 5 > data.size()) continue;
-        if (data[name_end] != 0) continue;
-        bool ok = true;
-        std::string name;
-        name.reserve(name_len);
-        for (std::size_t i = name_start; i < name_end; ++i) {
-            if (!is_name_byte(data[i])) { ok = false; break; }
-            name.push_back(static_cast<char>(data[i]));
-        }
-        if (!ok || name == "string") continue;
-        std::uint32_t hint = read_u32(data, name_end + 1);
-
-        // Compact record layout: [id][name_len][name][0][entry_hint], followed by payload.
-        // Entry is the first structurally valid opcode after this record header.
-        std::size_t scan_start = std::min<std::size_t>(name_end + 5, data.size() ? data.size() - 1 : 0);
-        while (scan_start < data.size() && data[scan_start] == 0) ++scan_start;
-        if (scan_start >= data.size()) continue;
-        std::uint32_t entry = (scan_start < data.size() && plausible_opcode_start(scan_start))
-            ? static_cast<std::uint32_t>(scan_start)
-            : 0u;
-        if (entry == 0) continue;
-        FunctionInfo fi;
-        fi.function_id = fid;
-        fi.name = name;
-        fi.offset = static_cast<std::uint32_t>(off);
-        fi.entry_hint = hint;
-        fi.entry_offset = entry;
-        bool exists = false;
-        for (const auto& e : funcs) {
-            if (e.name == fi.name && e.entry_offset == fi.entry_offset) { exists = true; break; }
-        }
-        if (!exists) funcs.push_back(fi);
-        off = name_end + 4;
-    }
-    std::sort(funcs.begin(), funcs.end(), [](const FunctionInfo& a, const FunctionInfo& b) {
-        if (a.entry_offset != b.entry_offset) return a.entry_offset < b.entry_offset;
-        return a.name < b.name;
-    });
-    return funcs;
-}
-
 static std::unordered_map<int, std::string> load_runtime_api_name_map() {
     std::unordered_map<int, std::string> out;
-    const fs::path p = fs::path("spec") / "native_api_map.runtime.json";
+    fs::path p = fs::path("spec") / "native_api_map.runtime.json";
+    if (!fs::exists(p)) {
+        p = fs::path("spec") / "native_api_map.json";
+    }
     std::ifstream f(p, std::ios::binary);
     if (!f) return out;
     std::string line;
@@ -327,57 +111,169 @@ static const std::unordered_map<int, std::string>& api_name_map() {
     return kMap;
 }
 
+static int print_api_name(const std::string& id_text) {
+    try {
+        const int id = std::stoi(id_text);
+        const auto& names = api_name_map();
+        auto it = names.find(id);
+        std::cout << "{\n";
+        std::cout << "  \"id\": " << id << ",\n";
+        std::cout << "  \"found\": " << (it != names.end() ? "true" : "false") << ",\n";
+        std::cout << "  \"name\": \"" << json_escape(it != names.end() ? it->second : "") << "\",\n";
+        std::cout << "  \"map_size\": " << names.size() << "\n";
+        std::cout << "}\n";
+        return 0;
+    } catch (...) {
+        std::cerr << "invalid api id: " << id_text << "\n";
+        return 2;
+    }
+}
+
 static bool api_implemented(int id) {
     return api_name_map().find(id) != api_name_map().end();
 }
 
 static std::string opcode_name(std::uint8_t op) {
-    switch (op) {
-    case 0x00: return "STACK_POPN";
-    case 0x01: return "STACK_PUSH_ZERO_N";
-    case 0x02: return "PUSH_U32";
-    case 0x04: return "NOP_04";
-    case 0x07: return "FUNC_PROLOG";
-    case 0x55: return "SKIP_INLINE_ARGS";
-    case 0x5A: return "PUSH_STR_IDX16";
-    case 0x5B: return "JMP_IF_NEG_SKIP";
-    case 0x5C: return "JMP_IF_NONNEG_SKIP";
-    case 0x5D: return "JMP_IF_POS_SKIP";
-    case 0x5E: return "JMP_IF_NONPOS_SKIP";
-    case 0x5F: return "CMP_IMM_U32";
-    case 0x60: return "CMP_IMM_I32";
-    case 0x61: return "CALL_NATIVE";
-    case 0x62: return "CALL_DISPATCH";
-    case 0x63: return "LOAD_GLOBAL";
-    case 0x64: return "STORE_GLOBAL";
-    case 0x65: return "ADD_IMM";
-    case 0x66: return "SUB_IMM";
-    case 0x67: return "FCMP_IMM";
-    case 0x68: return "FADD_IMM";
-    case 0x69: return "FSUB_IMM";
-    case 0x6A: return "MUL_IMM";
-    case 0x6B: return "FMUL_IMM";
-    case 0x6C: return "DEBUG_BREAK";
-    case 0x6E: return "FREE_RESOURCE";
-    case 0x6F: return "SAVE_LOCAL_ZERO";
-    case 0x70: return "RESTORE_LOCAL";
-    case 0x71: return "MOVE_LOCAL_TO_SLOT";
-    case 0x72: return "RESOURCE_HANDLE_ASSIGN";
-    case 0x73: return "NULL_CHECK";
-    case 0x74: return "DEREF_BYTE_LOAD";
-    case 0x75: return "DEREF_WORD_LOAD";
-    case 0x76: return "LOAD_LOCAL_BY_INDEX";
-    case 0x77: return "LOAD_LOCAL_ADDR_BY_INDEX";
-    case 0x78: return "ROTATE3_LEFT";
-    case 0x79: return "ROTATE3_RIGHT";
-    case 0x7A: return "LOAD_RESOURCE_DESC";
-    default: {
-        std::ostringstream oss;
-        oss << "OP_0x" << std::hex << std::uppercase << std::setw(2) << std::setfill('0')
-            << static_cast<int>(op);
-        return oss.str();
+    // Keep the canonical 0x00..0x7A labels aligned with docs/字节码表.md.
+    // Higher opcodes still fall back to OP_0xXX until their semantics are recovered.
+    static const auto kOpcodeNames = [] {
+        std::array<const char*, 0x7B> names{};
+        names.fill(nullptr);
+
+        names[0x00] = "STACK_POPN";
+        names[0x01] = "STACK_PUSH_ZERO_N";
+        names[0x02] = "PUSH_U32";
+        names[0x03] = "LOAD_INDIRECT";
+        names[0x04] = "LOAD_LOCAL";
+        names[0x05] = "STORE_REF";
+        names[0x06] = "STORE_REF_POP";
+        names[0x07] = "LOAD_LOCAL_ADDR";
+        names[0x08] = "STORE_LOCAL";
+        names[0x09] = "SWAP_TOP2";
+        names[0x0A] = "SAVE_TEMP";
+        names[0x0B] = "LOAD_TEMP";
+        names[0x0C] = "CALL_SCRIPT";
+        names[0x0D] = "INIT_SCRIPT";
+        names[0x0E] = "SKIP_CODE";
+        names[0x0F] = "JUMP_IF_FALSE";
+        names[0x10] = "JUMP_IF_TRUE";
+        names[0x11] = "LOGICAL_NOT";
+        names[0x12] = "TO_BOOL";
+        names[0x13] = "IS_NEGATIVE";
+        names[0x14] = "IS_NONNEGATIVE";
+        names[0x15] = "IS_POSITIVE";
+        names[0x16] = "IS_NONPOSITIVE";
+        names[0x17] = "INT_ADD";
+        names[0x18] = "INT_SUB";
+        names[0x19] = "INT_MUL";
+        names[0x1A] = "INT_DIV";
+        names[0x1B] = "INT_MOD";
+        names[0x1C] = "INT_NEG";
+        names[0x1D] = "INT_CMP";
+        names[0x1E] = "INT_INC";
+        names[0x1F] = "INT_DEC";
+        names[0x20] = "INT_TO_FLOAT";
+        names[0x21] = "FLOAT_ADD";
+        names[0x22] = "FLOAT_SUB";
+        names[0x23] = "FLOAT_MUL";
+        names[0x24] = "FLOAT_DIV";
+        names[0x25] = "FLOAT_MOD";
+        names[0x26] = "FLOAT_NEG";
+        names[0x27] = "FLOAT_CMP";
+        names[0x28] = "FLOAT_INC";
+        names[0x29] = "FLOAT_DEC";
+        names[0x2A] = "FLOAT_TO_INT";
+        names[0x2B] = "BIT_NOT";
+        names[0x2C] = "BIT_AND";
+        names[0x2D] = "BIT_OR";
+        names[0x2E] = "BIT_XOR";
+        names[0x2F] = "SHL";
+        names[0x30] = "SHR";
+        names[0x31] = "SAR";
+        names[0x32] = "I64_TO_FLOAT";
+        names[0x33] = "FLOAT_TO_INT_ALT";
+        names[0x34] = "PTR_CMP";
+        names[0x35] = "LOAD_I8";
+        names[0x36] = "LOAD_I16";
+        names[0x37] = "LOAD_U8";
+        names[0x38] = "LOAD_U16";
+        names[0x39] = "STORE_I8";
+        names[0x3A] = "STORE_I16";
+        names[0x3B] = "INC_I16";
+        names[0x3C] = "INC_I8";
+        names[0x3D] = "DEC_I16";
+        names[0x3E] = "DEC_I8";
+        names[0x3F] = "PUSH_ZERO";
+        names[0x40] = "MEMCPY";
+        names[0x41] = "LOAD_GLOBAL_IMM";
+        names[0x42] = "PUSH_U32_PAIR";
+        names[0x43] = "STORE_PAIR";
+        names[0x44] = "LOAD_PAIR";
+        names[0x45] = "DOUBLE_NEG";
+        names[0x46] = "DOUBLE_INC";
+        names[0x47] = "DOUBLE_DEC";
+        names[0x48] = "DOUBLE_ADD";
+        names[0x49] = "DOUBLE_SUB";
+        names[0x4A] = "DOUBLE_MUL";
+        names[0x4B] = "DOUBLE_DIV";
+        names[0x4C] = "DOUBLE_MOD";
+        names[0x4D] = "SWAP_PAIR";
+        names[0x4E] = "DOUBLE_CMP";
+        names[0x4F] = "DOUBLE_TO_INT";
+        names[0x50] = "DOUBLE_TO_INT_ALT";
+        names[0x51] = "INT_TO_DOUBLE";
+        names[0x52] = "FLOAT_TO_DOUBLE";
+        names[0x53] = "DOUBLE_TO_FLOAT";
+        names[0x54] = "PUSH_DOUBLE_CONST";
+        names[0x55] = "SKIP_INLINE_ARGS";
+        names[0x56] = "SAVE_REG1";
+        names[0x57] = "SAVE_REG2";
+        names[0x58] = "RESTORE_REG1";
+        names[0x59] = "RESTORE_REG2";
+        names[0x5A] = "PUSH_STR_IDX16";
+        names[0x5B] = "JMP_IF_NEG_SKIP";
+        names[0x5C] = "JMP_IF_NONNEG_SKIP";
+        names[0x5D] = "JMP_IF_POS_SKIP";
+        names[0x5E] = "JMP_IF_NONPOS_SKIP";
+        names[0x5F] = "CMP_IMM_U32";
+        names[0x60] = "CMP_IMM_I32";
+        names[0x61] = "CALL_NATIVE";
+        names[0x62] = "CALL_DISPATCH";
+        names[0x63] = "LOAD_GLOBAL";
+        names[0x64] = "STORE_GLOBAL";
+        names[0x65] = "ADD_IMM";
+        names[0x66] = "SUB_IMM";
+        names[0x67] = "FCMP_IMM";
+        names[0x68] = "FADD_IMM";
+        names[0x69] = "FSUB_IMM";
+        names[0x6A] = "MUL_IMM";
+        names[0x6B] = "FMUL_IMM";
+        names[0x6C] = "DEBUG_BREAK";
+        names[0x6D] = "LOAD_RESOURCE";
+        names[0x6E] = "FREE_RESOURCE";
+        names[0x6F] = "SAVE_LOCAL_ZERO";
+        names[0x70] = "RESTORE_LOCAL";
+        names[0x71] = "MOVE_LOCAL_TO_SLOT";
+        names[0x72] = "RESOURCE_HANDLE_ASSIGN";
+        names[0x73] = "NULL_CHECK";
+        names[0x74] = "DEREF_BYTE_LOAD";
+        names[0x75] = "DEREF_WORD_LOAD";
+        names[0x76] = "LOAD_LOCAL_BY_INDEX";
+        names[0x77] = "LOAD_LOCAL_ADDR_BY_INDEX";
+        names[0x78] = "ROTATE3_LEFT";
+        names[0x79] = "ROTATE3_RIGHT";
+        names[0x7A] = "LOAD_RESOURCE_DESC";
+        return names;
+    }();
+
+    if (op <= 0x7A && kOpcodeNames[op] != nullptr) {
+        return kOpcodeNames[op];
     }
-    }
+
+    std::ostringstream oss;
+    oss << "OP_0x" << std::hex << std::uppercase << std::setw(2) << std::setfill('0')
+        << static_cast<int>(op);
+    return oss.str();
 }
 
 static std::string format_arg(std::uint32_t v, const std::vector<std::string>& strings) {
@@ -427,11 +323,18 @@ struct RuntimeResult {
     std::string exception;
     int instruction_count = 0;
     std::uint32_t final_pc = 0;
+    std::uint32_t last_opcode_offset = 0;
+    std::uint8_t last_opcode = 0;
 };
 
 struct DispatchEntry {
     std::uint16_t dispatch_idx = 0;
     std::int32_t encoded_id = -1;
+};
+
+struct BytecodeOffsetMap {
+    std::unordered_map<std::uint32_t, std::uint32_t> compact_to_vm;
+    std::unordered_map<std::uint32_t, std::uint32_t> vm_to_compact;
 };
 
 struct ResourceDescriptor {
@@ -477,6 +380,13 @@ struct DefaultHostApiAdapter final : IHostApiAdapter {
             r.return_lo = 0x50000000u + call_index;
             return r;
         }
+        if (api_id == -240) {
+            // giTalk is frequently followed by RESTORE_LOCAL + NULL_CHECK in script flows,
+            // so keep a stable non-null opaque handle to let the dialogue path progress.
+            r.has_return = true;
+            r.return_lo = 0x52000000u + call_index;
+            return r;
+        }
         r.has_return = false;
         return r;
     }
@@ -491,14 +401,18 @@ struct ExecutionContext {
     IHostApiAdapter* host_api = nullptr;
     std::vector<std::uint32_t> stack;
     std::vector<std::uint32_t> call_return_pc;
+    std::vector<std::uint32_t> call_function_entry;
     std::vector<std::size_t> frame_stack_size;
     std::size_t pc = 0;
     std::size_t entry = 0;
+    std::uint32_t current_function_entry = 0;
     std::uint32_t max_steps = 0;
     std::uint32_t pending_argc = 0;
     int state = SCRIPT_INITIALIZED;
     int execution_level = 0;
     int steps = 0;
+    std::uint32_t last_opcode_offset = 0;
+    std::uint8_t last_opcode = 0;
     std::uint32_t reg_0ab = 0;
     std::uint32_t reg_56_1 = 0;
     std::uint32_t reg_56_2 = 0;
@@ -512,6 +426,7 @@ struct ExecutionContext {
     std::unordered_map<std::uint32_t, std::uint32_t> heap_allocations;
     std::unordered_map<std::uint32_t, std::string> string_heap;
     std::unordered_map<std::uint16_t, std::int32_t> dispatch_table;
+    std::unordered_map<std::uint32_t, BytecodeOffsetMap> bytecode_offset_maps;
     std::uint32_t dispatch_table_base = 0;
     bool dispatch_table_from_binary = false;
     std::uint32_t script_slot_id = 0xFFFFFFFFu;
@@ -528,37 +443,6 @@ struct ExecutionContext {
     bool exception_flag = false;
     std::string exception_message;
 };
-
-static bool looks_like_printable_token(const std::vector<std::uint8_t>& data, std::size_t off, std::size_t n) {
-    if (n == 0 || off + n > data.size()) return false;
-    bool has_alpha = false;
-    for (std::size_t i = 0; i < n; ++i) {
-        const std::uint8_t c = data[off + i];
-        if (c < 0x20 || c > 0x7E) return false;
-        if ((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z')) has_alpha = true;
-    }
-    return has_alpha;
-}
-
-static std::vector<std::string> parse_csb_string_table(const std::vector<std::uint8_t>& data) {
-    std::vector<std::pair<std::size_t, std::string>> found;
-    const std::size_t tail_start = (data.size() > 128) ? (data.size() - 128) : 0;
-    for (std::size_t off = tail_start; off + 8 <= data.size(); ++off) {
-        const std::uint32_t len = read_u32(data, off);
-        if (len < 3 || len > 256 || off + 4 + len > data.size()) continue;
-        if (!looks_like_printable_token(data, off + 4, len)) continue;
-        found.emplace_back(
-            off,
-            std::string(reinterpret_cast<const char*>(data.data() + off + 4), len));
-    }
-    std::sort(found.begin(), found.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
-    std::vector<std::string> out;
-    std::set<std::string> seen;
-    for (const auto& kv : found) {
-        if (seen.insert(kv.second).second) out.push_back(kv.second);
-    }
-    return out;
-}
 
 static void runtime_error(ExecutionContext& ctx, const std::string& msg) {
     ctx.exception_flag = true;
@@ -628,11 +512,76 @@ static std::size_t script_prepare_stack_frame(ExecutionContext& ctx) {
     return base;
 }
 
+static const FunctionInfo* find_function_by_entry(const ExecutionContext& ctx, std::uint32_t entry) {
+    if (!ctx.funcs) return nullptr;
+    for (const auto& fn : *ctx.funcs) {
+        if (fn.entry_offset == entry) return &fn;
+    }
+    return nullptr;
+}
+
+static const BytecodeOffsetMap* get_bytecode_offset_map(ExecutionContext& ctx, std::uint32_t function_entry) {
+    auto existing = ctx.bytecode_offset_maps.find(function_entry);
+    if (existing != ctx.bytecode_offset_maps.end()) return &existing->second;
+
+    const FunctionInfo* fn = find_function_by_entry(ctx, function_entry);
+    if (!fn || !ctx.data) return nullptr;
+
+    BytecodeOffsetMap built;
+    std::uint32_t compact_rel = 0;
+    std::uint32_t vm_rel = 0;
+    while (compact_rel < fn->bytecode_compact_size) {
+        const std::size_t pc = static_cast<std::size_t>(fn->entry_offset + compact_rel);
+        if (pc >= ctx.data->size()) break;
+        const std::uint8_t op = (*ctx.data)[pc];
+        const int compact_len = opcode_len(op, *ctx.data, pc);
+        const int vm_len = vm_opcode_len(op);
+        if (compact_len <= 0 || vm_len <= 0) break;
+        built.compact_to_vm.emplace(compact_rel, vm_rel);
+        built.vm_to_compact.emplace(vm_rel, compact_rel);
+        compact_rel += static_cast<std::uint32_t>(compact_len);
+        vm_rel += static_cast<std::uint32_t>(vm_len);
+    }
+    built.compact_to_vm.emplace(compact_rel, vm_rel);
+    built.vm_to_compact.emplace(vm_rel, compact_rel);
+
+    auto inserted = ctx.bytecode_offset_maps.emplace(function_entry, std::move(built));
+    return &inserted.first->second;
+}
+
+static std::size_t translate_vm_relative_target(
+    ExecutionContext& ctx,
+    std::int32_t vm_relative_delta,
+    std::uint32_t vm_instruction_len) {
+    const std::uint32_t function_entry = ctx.current_function_entry;
+    const BytecodeOffsetMap* map = get_bytecode_offset_map(ctx, function_entry);
+    if (!map) {
+        return ctx.pc + static_cast<std::size_t>(vm_relative_delta + static_cast<std::int32_t>(vm_instruction_len));
+    }
+
+    const std::uint32_t compact_rel = static_cast<std::uint32_t>(ctx.pc - function_entry);
+    auto current = map->compact_to_vm.find(compact_rel);
+    if (current == map->compact_to_vm.end()) {
+        return ctx.pc + static_cast<std::size_t>(vm_relative_delta + static_cast<std::int32_t>(vm_instruction_len));
+    }
+
+    const std::int64_t target_vm_rel =
+        static_cast<std::int64_t>(current->second) +
+        static_cast<std::int64_t>(vm_relative_delta) +
+        static_cast<std::int64_t>(vm_instruction_len);
+    if (target_vm_rel < 0) {
+        return ctx.pc;
+    }
+
+    auto target = map->vm_to_compact.find(static_cast<std::uint32_t>(target_vm_rel));
+    if (target == map->vm_to_compact.end()) {
+        return ctx.pc;
+    }
+    return static_cast<std::size_t>(function_entry + target->second);
+}
+
 static std::uint32_t script_get_bytecode(const ExecutionContext& ctx, std::uint16_t idx) {
     if (!ctx.funcs || ctx.funcs->empty()) return 0;
-    for (const auto& f : *ctx.funcs) {
-        if ((f.function_id & 0xFFFFu) == idx) return f.entry_offset;
-    }
     if (idx < ctx.funcs->size()) return (*ctx.funcs)[idx].entry_offset;
     return 0;
 }
@@ -793,8 +742,30 @@ static bool enter_script_call(ExecutionContext& ctx, std::uint32_t target, int l
     if (!ctx.data || target == 0 || target >= ctx.data->size()) return false;
     script_prepare_stack_frame(ctx);
     ctx.call_return_pc.push_back(static_cast<std::uint32_t>(ctx.pc + static_cast<std::size_t>(len)));
+    ctx.call_function_entry.push_back(ctx.current_function_entry);
     ++ctx.execution_level;
+    ctx.current_function_entry = target;
     ctx.pc = target;
+    return true;
+}
+
+static bool return_from_script_call(ExecutionContext& ctx) {
+    if (ctx.execution_level <= 0 || ctx.call_return_pc.empty()) return false;
+    ctx.pc = ctx.call_return_pc.back();
+    ctx.call_return_pc.pop_back();
+    if (!ctx.call_function_entry.empty()) {
+        ctx.current_function_entry = ctx.call_function_entry.back();
+        ctx.call_function_entry.pop_back();
+    }
+    if (ctx.frame_stack_size.size() > 1) {
+        const std::size_t frame_base = ctx.frame_stack_size.back();
+        ctx.frame_stack_size.pop_back();
+        if (ctx.stack.size() > frame_base) {
+            ctx.stack.resize(frame_base);
+        }
+    }
+    --ctx.execution_level;
+    ctx.state = SCRIPT_EXECUTING;
     return true;
 }
 
@@ -865,16 +836,6 @@ static void write_mem32(ExecutionContext& ctx, std::uint32_t addr, std::uint32_t
     ctx.memory[addr] = v;
 }
 
-static std::string string_from_value(ExecutionContext& ctx, std::uint32_t v) {
-    if ((v & 0x80000000u) != 0u) {
-        std::uint32_t idx = v & 0x7FFFFFFFu;
-        if (ctx.strings && idx < ctx.strings->size()) return (*ctx.strings)[idx];
-    }
-    auto it = ctx.string_heap.find(v);
-    if (it != ctx.string_heap.end()) return it->second;
-    return std::to_string(v);
-}
-
 static std::uint32_t intern_string(ExecutionContext& ctx, const std::string& s) {
     std::uint32_t h = ctx.string_next++;
     ctx.string_heap[h] = s;
@@ -892,6 +853,8 @@ static bool vm_execute_step(ExecutionContext& ctx) {
     }
 
     const std::uint8_t op = (*ctx.data)[ctx.pc];
+    ctx.last_opcode_offset = static_cast<std::uint32_t>(ctx.pc);
+    ctx.last_opcode = op;
     const int len = opcode_len(op, *ctx.data, ctx.pc);
     if (len <= 0 || ctx.pc + static_cast<std::size_t>(len) > ctx.data->size()) {
         ctx.state = SCRIPT_COMPLETED;
@@ -901,7 +864,6 @@ static bool vm_execute_step(ExecutionContext& ctx) {
     ++ctx.steps;
     const std::uint32_t imm16 = read_u16(*ctx.data, ctx.pc + 1);
     const std::uint32_t imm32 = read_u32(*ctx.data, ctx.pc + 1);
-    const std::size_t frame_base = ctx.frame_stack_size.empty() ? 0 : ctx.frame_stack_size.back();
 
     switch (op) {
     case 0x00:
@@ -967,18 +929,20 @@ static bool vm_execute_step(ExecutionContext& ctx) {
         return true;
     }
     case 0x0D:
-        // csb.cpp: INIT_SCRIPT. If no next script context, mark completed and return.
+        if (return_from_script_call(ctx)) {
+            return true;
+        }
         // Standalone runtime currently hosts a single script context only.
         ctx.state = SCRIPT_COMPLETED;
         ctx.pc += static_cast<std::size_t>(len);
         return false;
     case 0x0E:
-        ctx.pc += static_cast<std::size_t>(imm32 + len);
+        ctx.pc = translate_vm_relative_target(ctx, to_i32(imm32), 8);
         return true;
     case 0x0F: {
         const std::uint32_t cond = pop_u32(ctx);
         if (cond == 0) {
-            ctx.pc += static_cast<std::size_t>(imm32 + len);
+            ctx.pc = translate_vm_relative_target(ctx, to_i32(imm32), 8);
             return true;
         }
         break;
@@ -986,7 +950,7 @@ static bool vm_execute_step(ExecutionContext& ctx) {
     case 0x10: {
         const std::uint32_t cond = pop_u32(ctx);
         if (cond != 0) {
-            ctx.pc += static_cast<std::size_t>(imm32 + len);
+            ctx.pc = translate_vm_relative_target(ctx, to_i32(imm32), 8);
             return true;
         }
         break;
@@ -1206,12 +1170,7 @@ static bool vm_execute_step(ExecutionContext& ctx) {
     case 0x55: {
         // csb.cpp: context = *(stackPointer); stackPointer += 4; currentInstruction += 2*context + 1;
         const std::uint32_t count = pop_u32(ctx, 0);
-        const std::size_t delta = static_cast<std::size_t>(8u * count + 4u);
-        if (ctx.pc + delta > ctx.data->size()) {
-            runtime_error(ctx, "opcode 0x55 jump overflow");
-            return false;
-        }
-        ctx.pc += delta;
+        ctx.pc = translate_vm_relative_target(ctx, static_cast<std::int32_t>(8u * count), 4);
         return true;
     }
     case 0x56:
@@ -1245,26 +1204,26 @@ static bool vm_execute_step(ExecutionContext& ctx) {
     }
     case 0x5B: {
         const std::int32_t v = to_i32(pop_u32(ctx));
-        if (v < 0) {
+        if (v >= 0) {
             ctx.pc += static_cast<std::size_t>(len);
         } else {
-            ctx.pc += static_cast<std::size_t>(imm32 + len);
+            ctx.pc = translate_vm_relative_target(ctx, to_i32(imm32), 8);
         }
         return true;
     }
     case 0x5C: {
         const std::int32_t v = to_i32(pop_u32(ctx));
-        if (v >= 0) {
+        if (v < 0) {
             ctx.pc += static_cast<std::size_t>(len);
         } else {
-            ctx.pc += static_cast<std::size_t>(imm32 + len);
+            ctx.pc = translate_vm_relative_target(ctx, to_i32(imm32), 8);
         }
         return true;
     }
     case 0x5D: {
         const std::int32_t v = to_i32(pop_u32(ctx));
         if (v > 0) {
-            ctx.pc += static_cast<std::size_t>(imm32 + len);
+            ctx.pc = translate_vm_relative_target(ctx, to_i32(imm32), 8);
         } else {
             ctx.pc += static_cast<std::size_t>(len);
         }
@@ -1275,7 +1234,7 @@ static bool vm_execute_step(ExecutionContext& ctx) {
         if (v > 0) {
             ctx.pc += static_cast<std::size_t>(len);
         } else {
-            ctx.pc += static_cast<std::size_t>(imm32 + len);
+            ctx.pc = translate_vm_relative_target(ctx, to_i32(imm32), 8);
         }
         return true;
     }
@@ -1528,38 +1487,47 @@ static bool vm_execute_step(ExecutionContext& ctx) {
     return true;
 }
 
-static void script_prepare_execution(ExecutionContext& ctx, std::size_t entry) {
+static void script_prepare_execution(ExecutionContext& ctx, std::size_t entry, bool preserve_environment = false) {
     ctx.entry = entry;
     ctx.pc = entry;
     ctx.state = SCRIPT_READY;
     ctx.execution_level = 0;
+    ctx.steps = 0;
     ctx.pending_argc = 0;
     ctx.executing_flag = false;
     ctx.interrupt_flag = false;
     ctx.exception_flag = false;
     ctx.exception_message.clear();
     ctx.call_return_pc.clear();
+    ctx.call_function_entry.clear();
     ctx.frame_stack_size.clear();
     ctx.stack.clear();
+    if (ctx.events) ctx.events->clear();
+    ctx.current_function_entry = static_cast<std::uint32_t>(entry);
     // Script_PrepareExecution leaves bootstrap frame state; keep local[1] addressable.
     ctx.stack.push_back(0);
     ctx.frame_stack_size.push_back(1);
-    ctx.memory.clear();
-    ctx.globals.clear();
     ctx.locals.clear();
-    ctx.heap_allocations.clear();
-    ctx.string_heap.clear();
-    ctx.dispatch_table.clear();
-    ctx.resource_descriptors.clear();
-    ctx.resource_handle_type.clear();
-    ctx.resource_refcount.clear();
+    if (!preserve_environment) {
+        ctx.memory.clear();
+        ctx.globals.clear();
+        ctx.heap_allocations.clear();
+        ctx.string_heap.clear();
+        ctx.dispatch_table.clear();
+        ctx.resource_descriptors.clear();
+        ctx.resource_handle_type.clear();
+        ctx.resource_refcount.clear();
+        ctx.heap_next = 0x01000000u;
+        ctx.string_next = 0x51000000u;
+        ctx.dispatch_table_base = 0;
+        ctx.dispatch_table_from_binary = false;
+        ctx.script_slot_id = 0xFFFFFFFFu;
+    }
     ctx.dispatch_resolve_count = 0;
     ctx.resource_alloc_count = 0;
     ctx.resource_release_count = 0;
     ctx.host_api_call_count = 0;
     ctx.host_api_error_count = 0;
-    ctx.heap_next = 0x01000000u;
-    ctx.string_next = 0x51000000u;
 }
 
 static RuntimeResult script_execute(ExecutionContext& ctx) {
@@ -1569,12 +1537,16 @@ static RuntimeResult script_execute(ExecutionContext& ctx) {
         out.final_state = SCRIPT_EXCEPTION;
         out.exception = "empty script data";
         out.final_pc = static_cast<std::uint32_t>(ctx.pc);
+        out.last_opcode_offset = ctx.last_opcode_offset;
+        out.last_opcode = ctx.last_opcode;
         return out;
     }
     if (ctx.state != SCRIPT_INITIALIZED && ctx.state != SCRIPT_READY) {
         out.result_code = -1;
         out.final_state = ctx.state;
         out.final_pc = static_cast<std::uint32_t>(ctx.pc);
+        out.last_opcode_offset = ctx.last_opcode_offset;
+        out.last_opcode = ctx.last_opcode;
         return out;
     }
 
@@ -1596,6 +1568,8 @@ static RuntimeResult script_execute(ExecutionContext& ctx) {
         out.exception = ctx.exception_message;
         out.instruction_count = ctx.steps;
         out.final_pc = static_cast<std::uint32_t>(ctx.pc);
+        out.last_opcode_offset = ctx.last_opcode_offset;
+        out.last_opcode = ctx.last_opcode;
         return out;
     }
 
@@ -1607,6 +1581,8 @@ static RuntimeResult script_execute(ExecutionContext& ctx) {
     out.final_state = ctx.state;
     out.instruction_count = ctx.steps;
     out.final_pc = static_cast<std::uint32_t>(ctx.pc);
+    out.last_opcode_offset = ctx.last_opcode_offset;
+    out.last_opcode = ctx.last_opcode;
     return out;
 }
 
@@ -1616,6 +1592,8 @@ static RuntimeResult script_execute_controller(ExecutionContext& ctx, int execut
         out.result_code = -5;
         out.final_state = ctx.state;
         out.final_pc = static_cast<std::uint32_t>(ctx.pc);
+        out.last_opcode_offset = ctx.last_opcode_offset;
+        out.last_opcode = ctx.last_opcode;
         return out;
     }
     if (!ctx.data || ctx.data->empty()) {
@@ -1623,6 +1601,8 @@ static RuntimeResult script_execute_controller(ExecutionContext& ctx, int execut
         out.final_state = SCRIPT_EXCEPTION;
         out.exception = "script data not loaded";
         out.final_pc = static_cast<std::uint32_t>(ctx.pc);
+        out.last_opcode_offset = ctx.last_opcode_offset;
+        out.last_opcode = ctx.last_opcode;
         return out;
     }
 
@@ -1650,6 +1630,8 @@ static RuntimeResult script_execute_controller(ExecutionContext& ctx, int execut
         } else {
             out.result_code = -1;
         }
+        out.last_opcode_offset = ctx.last_opcode_offset;
+        out.last_opcode = ctx.last_opcode;
     }
     return out;
 }
@@ -1660,6 +1642,7 @@ static std::string decode_one(
     int len,
     const std::vector<std::string>& strings,
     std::set<std::uint32_t>& targets) {
+    (void)targets;
     const std::uint8_t op = data[pc];
     std::ostringstream out;
     out << opcode_name(op);
@@ -1710,7 +1693,9 @@ static int run_trace(
     const fs::path& csb,
     const std::string& function_name,
     std::uint32_t max_steps,
-    const fs::path& out_json) {
+    const fs::path& out_json,
+    bool boot_prepass,
+    std::uint32_t boot_prepass_steps) {
 
     std::vector<std::uint8_t> data;
     if (!read_file_bytes(csb, data)) {
@@ -1718,9 +1703,9 @@ static int run_trace(
         return 2;
     }
 
-    auto funcs = parse_compact_functions(data);
+    auto funcs = parse_function_table(data);
     if (funcs.empty()) {
-        std::cerr << "no compact function records found\n";
+        std::cerr << "no strict function records found\n";
         return 3;
     }
 
@@ -1757,10 +1742,24 @@ static int run_trace(
     ctx.host_api = &default_host_api;
     ctx.max_steps = max_steps;
     ctx.state = SCRIPT_INITIALIZED;
-    // Align csb.cpp flow: execution starts from script prepared entry, not forced function entry.
+    RuntimeResult boot_prepass_result;
+    bool boot_prepass_ran = false;
+
     script_prepare_execution(ctx, boot_entry);
     build_dispatch_table(ctx);
     build_resource_descriptors(ctx);
+
+    if (boot_prepass && !function_name.empty() && target_entry != boot_entry) {
+        boot_prepass_ran = true;
+        ctx.max_steps = boot_prepass_steps == 0 ? max_steps : boot_prepass_steps;
+        boot_prepass_result = script_execute_controller(ctx, 0);
+        ctx.max_steps = max_steps;
+        script_prepare_execution(ctx, target_entry, true);
+    } else {
+        // Default CLI behavior follows the script boot entry.
+        // When a specific function is requested, start from that strict function-table entry.
+        script_prepare_execution(ctx, function_name.empty() ? boot_entry : target_entry);
+    }
 
     RuntimeResult exec = script_execute_controller(ctx, 0);
 
@@ -1770,6 +1769,15 @@ static int run_trace(
     json << "  \"function\": \"" << json_escape(picked) << "\",\n";
     json << "  \"boot_entry_offset\": " << boot_entry << ",\n";
     json << "  \"target_entry_offset\": " << target_entry << ",\n";
+    json << "  \"boot_prepass\": " << (boot_prepass_ran ? "true" : "false") << ",\n";
+    if (boot_prepass_ran) {
+        json << "  \"boot_prepass_result\": {"
+             << "\"result_code\": " << boot_prepass_result.result_code
+             << ", \"final_state\": " << boot_prepass_result.final_state
+             << ", \"instruction_count\": " << boot_prepass_result.instruction_count
+             << ", \"final_pc\": " << boot_prepass_result.final_pc
+             << ", \"exception\": \"" << json_escape(boot_prepass_result.exception) << "\"},\n";
+    }
     json << "  \"max_steps\": " << max_steps << ",\n";
     json << "  \"dispatch_table_size\": " << ctx.dispatch_table.size() << ",\n";
     json << "  \"dispatch_table_from_binary\": " << (ctx.dispatch_table_from_binary ? "true" : "false") << ",\n";
@@ -1781,6 +1789,9 @@ static int run_trace(
     json << "  \"host_api_error_count\": " << ctx.host_api_error_count << ",\n";
     json << "  \"instruction_count\": " << exec.instruction_count << ",\n";
     json << "  \"final_pc\": " << exec.final_pc << ",\n";
+    json << "  \"last_opcode_offset\": " << exec.last_opcode_offset << ",\n";
+    json << "  \"last_opcode\": " << static_cast<int>(exec.last_opcode) << ",\n";
+    json << "  \"last_opcode_name\": \"" << json_escape(opcode_name(exec.last_opcode)) << "\",\n";
     json << "  \"result_code\": " << exec.result_code << ",\n";
     json << "  \"final_state\": " << exec.final_state << ",\n";
     json << "  \"exception\": \"" << json_escape(exec.exception) << "\",\n";
@@ -1799,7 +1810,12 @@ static int run_trace(
              << ", \"api_id\": " << e.api_id
              << ", \"api_name\": \"" << json_escape(e.api_name) << "\""
              << ", \"implemented\": " << (e.implemented ? "true" : "false")
-             << ", \"args\": [";
+             << ", \"stack_snapshot\": [";
+        for (std::size_t j = 0; j < e.args.size(); ++j) {
+            if (j) json << ", ";
+            json << "\"" << json_escape(e.args[j]) << "\"";
+        }
+        json << "], \"args\": [";
         for (std::size_t j = 0; j < e.args.size(); ++j) {
             if (j) json << ", ";
             json << "\"" << json_escape(e.args[j]) << "\"";
@@ -1835,9 +1851,9 @@ static int disasm(
         std::cerr << "failed to read file: " << csb.string() << "\n";
         return 2;
     }
-    auto funcs = parse_compact_functions(data);
+    auto funcs = parse_function_table(data);
     if (funcs.empty()) {
-        std::cerr << "no compact function records found\n";
+        std::cerr << "no strict function records found\n";
         return 3;
     }
     auto strings = parse_csb_string_table(data);
@@ -1865,13 +1881,7 @@ static int disasm(
 
     for (std::size_t fi = 0; fi < selected.size(); ++fi) {
         const auto& f = selected[fi];
-        std::uint32_t func_end = static_cast<std::uint32_t>(data.size());
-        for (const auto& n : funcs) {
-            if (n.entry_offset > f.entry_offset) {
-                func_end = n.entry_offset;
-                break;
-            }
-        }
+        const std::uint32_t func_end = f.entry_offset + f.bytecode_compact_size;
 
         struct Row {
             std::uint32_t off = 0;
@@ -1887,13 +1897,13 @@ static int disasm(
             if (len <= 0 || pc + static_cast<std::size_t>(len) > data.size()) break;
             rows.push_back(Row{static_cast<std::uint32_t>(pc), decode_one(data, static_cast<std::uint32_t>(pc), len, strings, targets)});
             pc += static_cast<std::size_t>(len);
-            if (op == 0x7A) break;
         }
 
         out << "function " << f.name
             << " (entry=" << f.entry_offset
-            << ", hint=" << f.entry_hint
-            << ", scan_offset=" << f.offset
+            << ", vm_bytes=" << f.entry_hint
+            << ", compact_bytes=" << f.bytecode_compact_size
+            << ", record_offset=" << f.offset
             << ")\n";
         for (const auto& r : rows) {
             if (targets.find(r.off) != targets.end()) {
@@ -1920,13 +1930,15 @@ static int list_functions(const fs::path& csb) {
         std::cerr << "failed to read file: " << csb.string() << "\n";
         return 2;
     }
-    auto funcs = parse_compact_functions(data);
+    auto funcs = parse_function_table(data);
     std::cout << "{\n  \"functions\": [\n";
     for (std::size_t i = 0; i < funcs.size(); ++i) {
         const auto& f = funcs[i];
         std::cout << "    {\"function_id\": " << f.function_id
                   << ", \"name\": \"" << json_escape(f.name) << "\", \"offset\": " << f.offset
-                  << ", \"entry_offset\": " << f.entry_offset << "}";
+                  << ", \"entry_offset\": " << f.entry_offset
+                  << ", \"bytecode_vm_bytes\": " << f.entry_hint
+                  << ", \"bytecode_compact_size\": " << f.bytecode_compact_size << "}";
         if (i + 1 != funcs.size()) std::cout << ",";
         std::cout << "\n";
     }
@@ -1940,9 +1952,43 @@ static int probe(const fs::path& csb) {
         std::cerr << "failed to read file: " << csb.string() << "\n";
         return 2;
     }
-    auto funcs = parse_compact_functions(data);
+    auto funcs = parse_function_table(data);
     auto runtime_strings = parse_csb_string_table(data);
-    std::cout << "{\"file_size\": " << data.size() << ", \"function_count\": " << funcs.size();
+    const InfoStringTable info_table = parse_info_string_table(csb);
+    const std::uint32_t header_size_minus_4 = read_u32(data, 0);
+    const std::uint32_t header_word_1 = read_u32(data, 4);
+    const bool size_minus_4_matches =
+        data.size() >= 4 &&
+        static_cast<std::uint64_t>(header_size_minus_4) + 4ull == static_cast<std::uint64_t>(data.size());
+
+    std::array<int, 4> vm_size_hist = {0, 0, 0, 0};
+    for (int op = 0; op <= 0x7A; ++op) {
+        const int len = vm_opcode_len(static_cast<std::uint8_t>(op));
+        if (len == 4) vm_size_hist[0]++;
+        else if (len == 6) vm_size_hist[1]++;
+        else if (len == 8) vm_size_hist[2]++;
+        else if (len == 12) vm_size_hist[3]++;
+    }
+    const CsbLayoutInfo layout = probe_csb_layout(data);
+    std::vector<std::string> effective_identifiers;
+    if (info_table.ok) {
+        effective_identifiers.reserve(info_table.entries.size());
+        for (const auto& e : info_table.entries) effective_identifiers.push_back(e.value);
+    } else {
+        effective_identifiers = layout.string_identifiers;
+    }
+
+    std::cout << "{\"file_size\": " << data.size()
+              << ", \"header_size_minus_4\": " << header_size_minus_4
+              << ", \"header_word_1\": " << header_word_1
+              << ", \"header_size_check\": " << (size_minus_4_matches ? "true" : "false")
+              << ", \"function_table_source\": \"complex_function_records\""
+              << ", \"vm_opcode_lengths\": [4, 6, 8, 12]"
+              << ", \"vm_opcode_length_histogram\": {\"4\": " << vm_size_hist[0]
+              << ", \"6\": " << vm_size_hist[1]
+              << ", \"8\": " << vm_size_hist[2]
+              << ", \"12\": " << vm_size_hist[3] << "}"
+              << ", \"function_count\": " << funcs.size();
     if (!funcs.empty()) {
         std::cout << ", \"first_function\": \"" << json_escape(funcs.front().name)
                   << "\", \"first_entry\": " << funcs.front().entry_offset;
@@ -1953,25 +1999,176 @@ static int probe(const fs::path& csb) {
         std::cout << "\"" << json_escape(runtime_strings[i]) << "\"";
     }
     std::cout << "]";
+    std::cout << ", \"layout_probe\": {\"ok\": " << (layout.ok ? "true" : "false")
+              << ", \"error\": \"" << json_escape(layout.error) << "\""
+              << ", \"header_size_minus_4\": " << layout.header_size_minus_4
+              << ", \"header_word_1\": " << layout.header_word_1
+              << ", \"section_method_count\": " << layout.section_method_count
+              << ", \"section_string_lookup_count\": " << layout.section_string_lookup_count
+              << ", \"section_simple_type_count\": " << layout.section_simple_type_count
+              << ", \"section_reference_pool_count\": " << layout.section_reference_pool_count
+              << ", \"section_complex_func_count\": " << layout.section_complex_func_count
+              << ", \"section_blob_count\": " << layout.section_blob_count
+              << ", \"section_module_count\": " << layout.section_module_count
+              << ", \"total_typeinfo_count\": " << layout.total_typeinfo_count
+              << ", \"total_typeinfo_complex_branch_count\": " << layout.total_typeinfo_complex_branch_count
+              << ", \"total_typeinfo_basic_branch_count\": " << layout.total_typeinfo_basic_branch_count
+              << ", \"total_typeinfo_array_basic_count\": " << layout.total_typeinfo_array_basic_count
+              << ", \"total_typeinfo_optional_wrapper_count\": " << layout.total_typeinfo_optional_wrapper_count
+              << ", \"total_typeinfo_reference_flag_count\": " << layout.total_typeinfo_reference_flag_count
+              << ", \"total_typeinfo_basic_string_lookup_count\": " << layout.total_typeinfo_basic_string_lookup_count
+              << ", \"total_string_reads\": " << layout.total_string_reads
+              << ", \"total_simple_type_records\": " << layout.total_simple_type_records
+              << ", \"total_complex_records\": " << layout.total_complex_records
+              << ", \"total_bytecode_vm_bytes\": " << layout.total_bytecode_vm_bytes
+              << ", \"total_bytecode_compact_bytes\": " << layout.total_bytecode_compact_bytes
+              << ", \"total_bytecode_instruction_count\": " << layout.total_bytecode_instruction_count
+              << ", \"parse_end_offset\": " << layout.parse_end_offset
+              << ", \"trailing_bytes\": " << layout.trailing_bytes
+              << ", \"debug_first_complex_start\": " << layout.debug_first_complex_start
+              << ", \"debug_first_complex_type_end\": " << layout.debug_first_complex_type_end
+              << ", \"debug_first_complex_bytecode_len_off\": " << layout.debug_first_complex_bytecode_len_off
+              << ", \"debug_first_complex_bytecode_len\": " << layout.debug_first_complex_bytecode_len
+              << ", \"blocks\": [";
+    for (std::size_t i = 0; i < layout.blocks.size(); ++i) {
+        const auto& b = layout.blocks[i];
+        if (i) std::cout << ", ";
+        std::cout << "{\"name\": \"" << json_escape(b.name)
+                  << "\", \"start\": " << b.start
+                  << ", \"end\": " << b.end
+                  << ", \"count\": " << b.count << "}";
+    }
+    std::cout << "]";
+
+    std::cout << ", \"method_names\": [";
+    for (std::size_t i = 0; i < layout.method_names.size(); ++i) {
+        if (i) std::cout << ", ";
+        std::cout << "\"" << json_escape(layout.method_names[i]) << "\"";
+    }
+    std::cout << "]";
+
+    std::cout << ", \"string_identifiers\": [";
+    for (std::size_t i = 0; i < effective_identifiers.size(); ++i) {
+        if (i) std::cout << ", ";
+        std::cout << "\"" << json_escape(effective_identifiers[i]) << "\"";
+    }
+    std::cout << "]";
+
+    std::cout << ", \"string_identifiers_from_csb\": [";
+    for (std::size_t i = 0; i < layout.string_identifiers.size(); ++i) {
+        if (i) std::cout << ", ";
+        std::cout << "\"" << json_escape(layout.string_identifiers[i]) << "\"";
+    }
+    std::cout << "]";
+
+    std::cout << ", \"simple_type_names\": [";
+    for (std::size_t i = 0; i < layout.simple_type_names.size(); ++i) {
+        if (i) std::cout << ", ";
+        std::cout << "\"" << json_escape(layout.simple_type_names[i]) << "\"";
+    }
+    std::cout << "]";
+
+    std::cout << ", \"complex_records\": [";
+    for (std::size_t i = 0; i < layout.complex_records.size(); ++i) {
+        const auto& r = layout.complex_records[i];
+        if (i) std::cout << ", ";
+        std::cout << "{\"offset\": " << r.offset
+                  << ", \"name\": \"" << json_escape(r.name)
+                  << "\", \"bytecode_compact_offset\": " << r.bytecode_compact_offset
+                  << ", \"bytecode_compact_size\": " << r.bytecode_compact_size
+                  << ", \"field_38_value\": " << r.field_38_value
+                  << ", \"typeinfo_count\": " << r.typeinfo_count
+                  << ", \"primary_type_summary\": \"" << json_escape(r.primary_type_summary) << "\""
+                  << ", \"extra_type_summaries\": [";
+        for (std::size_t j = 0; j < r.extra_type_summaries.size(); ++j) {
+            if (j) std::cout << ", ";
+            std::cout << "\"" << json_escape(r.extra_type_summaries[j]) << "\"";
+        }
+        std::cout << "]"
+                  << ", \"bytecode_vm_bytes\": " << r.bytecode_vm_bytes
+                  << ", \"pair_count\": " << r.pair_count
+                  << ", \"tail_count\": " << r.tail_count << "}";
+    }
+    std::cout << "]";
+
+    std::cout << ", \"blob_sizes\": [";
+    for (std::size_t i = 0; i < layout.blob_sizes.size(); ++i) {
+        if (i) std::cout << ", ";
+        std::cout << layout.blob_sizes[i];
+    }
+    std::cout << "]";
+
+    std::cout << ", \"module_tail_values\": [";
+    for (std::size_t i = 0; i < layout.module_tail_values.size(); ++i) {
+        if (i) std::cout << ", ";
+        std::cout << layout.module_tail_values[i];
+    }
+    std::cout << "]";
+
+    std::cout << ", \"info_string_table\": {\"ok\": " << (info_table.ok ? "true" : "false")
+              << ", \"error\": \"" << json_escape(info_table.error) << "\""
+              << ", \"declared_count\": " << info_table.declared_count
+              << ", \"parsed_count\": " << info_table.entries.size()
+              << ", \"entries\": [";
+    for (std::size_t i = 0; i < info_table.entries.size(); ++i) {
+        const auto& e = info_table.entries[i];
+        if (i) std::cout << ", ";
+        std::cout << "{\"index\": " << e.index
+                  << ", \"tag\": " << e.tag
+                  << ", \"value\": \"" << json_escape(e.value) << "\"}";
+    }
+    std::cout << "]}";
+
+    std::cout << "}";
+    std::cout << "}\n";
+    return 0;
+}
+
+static int dump_vm_opcode_lengths() {
+    std::cout << "{\n";
+    std::cout << "  \"source\": \"vm_opcode_len\",\n";
+    std::cout << "  \"count\": 256,\n";
+    std::cout << "  \"lengths\": [";
+    for (int op = 0; op < 256; ++op) {
+        if (op) std::cout << ", ";
+        std::cout << vm_opcode_len(static_cast<std::uint8_t>(op));
+    }
+    std::cout << "]\n";
     std::cout << "}\n";
     return 0;
 }
 
 static void print_help() {
     std::cout << "pal4_runtime commands:\n";
-    std::cout << "  run <csb> [--function-name NAME] [--max-steps N] [--trace FILE]\n";
+    std::cout << "  run <csb> [--function-name NAME] [--max-steps N] [--trace FILE] [--boot-prepass] [--boot-prepass-steps N]\n";
     std::cout << "  disasm <csb> [--function-name NAME] [--max-instructions N] [--out FILE]\n";
     std::cout << "  list-functions <csb>\n";
     std::cout << "  probe <csb>\n";
+    std::cout << "  vm-opcode-lengths\n";
+    std::cout << "  api-name <id>\n";
 }
 
 int main(int argc, char** argv) {
-    if (argc < 3) {
+    if (argc < 2) {
         print_help();
         return 1;
     }
 
     std::string cmd = argv[1];
+    if (cmd == "vm-opcode-lengths") return dump_vm_opcode_lengths();
+    if (cmd == "api-name") {
+        if (argc < 3) {
+            print_help();
+            return 1;
+        }
+        return print_api_name(argv[2]);
+    }
+
+    if (argc < 3) {
+        print_help();
+        return 1;
+    }
+
     fs::path csb = argv[2];
     if (cmd == "list-functions") return list_functions(csb);
     if (cmd == "probe") return probe(csb);
@@ -1982,6 +2179,8 @@ int main(int argc, char** argv) {
 
     std::string function_name;
     std::uint32_t max_steps = 50000;
+    bool boot_prepass = false;
+    std::uint32_t boot_prepass_steps = 0;
     fs::path trace;
     std::uint32_t max_instructions = 5000;
     fs::path out_file;
@@ -1993,6 +2192,11 @@ int main(int argc, char** argv) {
             max_steps = static_cast<std::uint32_t>(std::stoul(argv[++i]));
         } else if (a == "--trace" && i + 1 < argc) {
             trace = argv[++i];
+        } else if (a == "--boot-prepass") {
+            boot_prepass = true;
+        } else if (a == "--boot-prepass-steps" && i + 1 < argc) {
+            boot_prepass = true;
+            boot_prepass_steps = static_cast<std::uint32_t>(std::stoul(argv[++i]));
         } else if (a == "--max-instructions" && i + 1 < argc) {
             max_instructions = static_cast<std::uint32_t>(std::stoul(argv[++i]));
         } else if (a == "--out" && i + 1 < argc) {
@@ -2003,5 +2207,5 @@ int main(int argc, char** argv) {
     if (cmd == "disasm") {
         return disasm(csb, function_name, max_instructions, out_file);
     }
-    return run_trace(csb, function_name, max_steps, trace);
+    return run_trace(csb, function_name, max_steps, trace, boot_prepass, boot_prepass_steps);
 }
