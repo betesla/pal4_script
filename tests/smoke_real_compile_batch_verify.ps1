@@ -6,13 +6,12 @@ if (!(Test-Path $gameExe)) {
     throw "launch.exe not found: $gameExe"
 }
 
-$sourceTemplate = Join-Path $repoRoot ".test_tmp\\real_compile_bridge\\compile_smoke.cs"
+$sourceTemplate = Join-Path $repoRoot "spec\\real_compile_smoke.cs"
 if (!(Test-Path $sourceTemplate)) {
     throw "compile smoke source not found: $sourceTemplate"
 }
 
-$buildScript = Join-Path $repoRoot "tools\\build_real_compile_bridge.ps1"
-& powershell -ExecutionPolicy Bypass -File $buildScript -OutDir ".test_tmp\\real_compile_bridge\\bin"
+& (Join-Path $PSScriptRoot "ensure_real_compile_bridge.ps1")
 
 $batchDir = Join-Path $repoRoot ".test_tmp\\real_compile_batch\\smoke_sources"
 $resultDir = Join-Path $repoRoot ".test_tmp\\real_compile_batch\\smoke_run"

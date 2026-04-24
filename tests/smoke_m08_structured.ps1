@@ -23,6 +23,12 @@ if ($content -match '/\* cond \*/') {
 if ($content -notmatch 'if \(giPlayerCurrentGetPosY\(\) < 130\.0\)') {
     throw "M08 structured output should recover the shared player Y threshold as giPlayerCurrentGetPosY() < 130.0"
 }
+if ($content -match 'giCameraCtrlYPR\(0\.0,\s*/\* float \*/,\s*0\.0,\s*true\)') {
+    throw "M08/func7003 should no longer leave giCameraCtrlYPR pitch as an unresolved /* float */ placeholder"
+}
+if ($content -notmatch 'giCameraCtrlYPR\(0\.0,\s*.*7\.0.*,\s*0\.0,\s*true\)') {
+    throw "M08/func7003 should recover the pitch-adjust expression used by giCameraCtrlYPR"
+}
 if ($content -match 'unresolved') {
     throw "M08 structured output should be free of unresolved markers"
 }

@@ -6,6 +6,7 @@ import json
 import re
 import struct
 import subprocess
+import sys
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
@@ -13,6 +14,16 @@ from typing import Any
 
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
+
+from tools.script_condition_rewrites import (
+    COMPARE_ARG_PATTERN,
+    COMPARE_FN_PATTERN,
+    negate_expr,
+    rewrite_script_bool_condition_text,
+)
+
 RUNTIME_EXE = REPO_ROOT / "pal4_runtime_gcc.exe"
 VM_LENGTHS_SPEC = REPO_ROOT / "spec" / "vm_opcode_lengths.ida.json"
 NATIVE_API_MAP = REPO_ROOT / "spec" / "native_api_map.json"
@@ -268,6 +279,7 @@ class NativeSemantics:
     api_name: str
     summary: str
     param_notes: list[str]
+    param_names: list[str]
     source: str
     confidence: str
 
@@ -412,6 +424,7 @@ def load_native_semantics() -> dict[str, NativeSemantics]:
             api_name=api_name,
             summary=summary,
             param_notes=[str(item) for item in entry.get("param_notes", []) if isinstance(item, str)],
+            param_names=[str(item) for item in entry.get("param_names", []) if isinstance(item, str)],
             source=str(entry.get("source", "unknown")),
             confidence=str(entry.get("confidence", "unknown")),
         )
@@ -614,6 +627,7 @@ def complete_native_semantics(
             api_name=semantics.api_name,
             summary=semantics.summary,
             param_notes=completed_notes[: len(signature.param_types)],
+            param_names=list(semantics.param_names[: len(signature.param_types)]),
             source=source,
             confidence=semantics.confidence,
         )
@@ -959,7 +973,7 @@ def infer_stable_local_aliases(
                 expr_stack.pop()
             continue
         if inst.opcode == 0x11:
-            expr_stack.append(Expr(kind="bool", text=f"!({expr_text(pop_expr())})"))
+            expr_stack.append(Expr(kind="bool", text=negate_expr(expr_text(pop_expr()))))
             continue
         if inst.opcode == 0x17:
             rhs = pop_expr()
@@ -1694,7 +1708,7 @@ def normalize_compile_back_condition_text(text: str) -> str:
     match = re.fullmatch(r"bool\((.+)\)\s*==\s*bool\((0|1)\)", normalized)
     if match:
         inner = strip_balanced_outer_parens(match.group(1).strip())
-        return inner if match.group(2) == "1" else f"!({inner})"
+        return inner if match.group(2) == "1" else negate_expr(inner)
     match = re.fullmatch(r"bool\((.+)\)", normalized)
     if match:
         return strip_balanced_outer_parens(match.group(1).strip())
@@ -1759,7 +1773,7 @@ def normalize_compile_back_body_lines(lines: list[str]) -> list[str]:
                     elif replacement_condition is None and bare_condition in {rhs.strip(), strip_balanced_outer_parens(rhs.strip())}:
                         replacement_condition = normalized_condition
                     elif replacement_condition is None and bare_condition in {f"!({local_name})", f"!{local_name}"}:
-                        replacement_condition = f"!({rhs.strip()})"
+                        replacement_condition = negate_expr(rhs.strip())
                     if replacement_condition is not None:
                         rebuilt = f"{next_indent}{keyword} ({replacement_condition})"
                         normalized[next_index] = f"{rebuilt} {next_comment}".rstrip() if next_comment else rebuilt
@@ -1772,6 +1786,330 @@ def normalize_compile_back_body_lines(lines: list[str]) -> list[str]:
         kept.append(line)
         index += 1
     return kept
+
+
+def leading_indent_units(line: str) -> int:
+    count = 0
+    while line.startswith("    " * (count + 1)):
+        count += 1
+    return count
+
+
+def strip_story_comments_from_condition(text: str) -> str:
+    return re.sub(r"/\*.*?\*/", "", text).strip()
+
+
+def parse_if_condition_from_line(line: str) -> str | None:
+    code, _ = split_code_and_comment_preserving_strings(line)
+    match = re.fullmatch(r"\s*if\s*\((.+)\)", code.strip())
+    if match is None:
+        return None
+    return match.group(1).strip()
+
+
+@dataclass(frozen=True)
+class RenderedRawStmt:
+    text: str
+
+
+@dataclass(frozen=True)
+class RenderedIfStmt:
+    condition: str
+    then_block: tuple["RenderedStmt", ...]
+    else_block: tuple["RenderedStmt", ...] | None = None
+
+
+RenderedStmt = RenderedRawStmt | RenderedIfStmt
+
+
+def parse_rendered_block_stmt(
+    lines: list[str],
+    start_index: int,
+    indent: int,
+) -> tuple[RenderedStmt, int] | None:
+    if start_index >= len(lines):
+        return None
+    line = lines[start_index]
+    if leading_indent_units(line) != indent:
+        return None
+    condition = parse_if_condition_from_line(line)
+    if condition is None:
+        content = line[len("    " * indent) :] if line.startswith("    " * indent) else line.lstrip()
+        return RenderedRawStmt(content), start_index + 1
+
+    if start_index + 1 >= len(lines) or leading_indent_units(lines[start_index + 1]) != indent or lines[start_index + 1].strip() != "{":
+        content = line[len("    " * indent) :] if line.startswith("    " * indent) else line.lstrip()
+        return RenderedRawStmt(content), start_index + 1
+
+    then_block, index = parse_rendered_block(lines, start_index + 2, indent + 1)
+    if index >= len(lines) or leading_indent_units(lines[index]) != indent or lines[index].strip() != "}":
+        content = line[len("    " * indent) :] if line.startswith("    " * indent) else line.lstrip()
+        return RenderedRawStmt(content), start_index + 1
+    index += 1
+
+    else_block: tuple[RenderedStmt, ...] | None = None
+    if index < len(lines) and leading_indent_units(lines[index]) == indent and lines[index].strip() == "else":
+        if index + 1 < len(lines) and leading_indent_units(lines[index + 1]) == indent and lines[index + 1].strip() == "{":
+            parsed_else, next_index = parse_rendered_block(lines, index + 2, indent + 1)
+            if next_index < len(lines) and leading_indent_units(lines[next_index]) == indent and lines[next_index].strip() == "}":
+                else_block = parsed_else
+                index = next_index + 1
+
+    return RenderedIfStmt(condition=condition, then_block=then_block, else_block=else_block), index
+
+
+def parse_rendered_block(
+    lines: list[str],
+    start_index: int,
+    indent: int,
+) -> tuple[tuple[RenderedStmt, ...], int]:
+    statements: list[RenderedStmt] = []
+    index = start_index
+    while index < len(lines):
+        line = lines[index]
+        if line.strip() == "":
+            statements.append(RenderedRawStmt(""))
+            index += 1
+            continue
+        current_indent = leading_indent_units(line)
+        if current_indent < indent:
+            break
+        if current_indent == indent and line.strip() == "}":
+            break
+        parsed = parse_rendered_block_stmt(lines, index, indent)
+        if parsed is None:
+            break
+        statement, index = parsed
+        statements.append(statement)
+    return tuple(statements), index
+
+
+def condition_implies(inner_condition: str, outer_condition: str) -> bool:
+    inner_clean = strip_story_comments_from_condition(inner_condition)
+    outer_clean = strip_story_comments_from_condition(outer_condition)
+    if not inner_clean or not outer_clean:
+        return False
+    return simplify_condition_under_path(outer_clean, inner_clean) == "true"
+
+
+def normalize_bool_expr_text(text: str) -> str:
+    return render_bool_expr(simplify_bool_expr(parse_bool_expr(strip_story_comments_from_condition(text))))
+
+
+def rewrite_guarded_noop_if(stmt: RenderedIfStmt) -> RenderedIfStmt | None:
+    non_blank_then = [item for item in stmt.then_block if not is_blank_rendered_stmt(item)]
+    if len(non_blank_then) != 1 or not isinstance(non_blank_then[0], RenderedIfStmt):
+        return None
+    inner = non_blank_then[0]
+    if inner.else_block is not None or stmt.else_block is None:
+        return None
+
+    outer_expr = simplify_bool_expr(parse_bool_expr(strip_story_comments_from_condition(stmt.condition)))
+    inner_expr = simplify_bool_expr(parse_bool_expr(strip_story_comments_from_condition(inner.condition)))
+    if outer_expr.kind != "or" or len(outer_expr.children) != 2:
+        return None
+
+    guard_expr: BoolExpr | None = None
+    for child in outer_expr.children:
+        if child == inner_expr:
+            continue
+        guard_expr = child
+        break
+    if guard_expr is None:
+        return None
+
+    negated_guard = simplify_bool_expr(BoolExpr(kind="not", children=(guard_expr,)))
+    guard_condition = render_bool_expr(negated_guard)
+    if guard_condition in {"true", "false"}:
+        return None
+
+    return RenderedIfStmt(
+        condition=guard_condition,
+        then_block=(
+            RenderedIfStmt(
+                condition=inner.condition,
+                then_block=inner.then_block,
+                else_block=stmt.else_block,
+            ),
+        ),
+        else_block=None,
+    )
+
+
+def is_blank_rendered_stmt(stmt: RenderedStmt) -> bool:
+    return isinstance(stmt, RenderedRawStmt) and not stmt.text.strip()
+
+
+def is_side_effect_free_condition_text(text: str) -> bool:
+    stripped = strip_story_comments_from_condition(text)
+    return re.search(r"\b[A-Za-z_]\w*\s*\(", stripped) is None
+
+
+def collect_rendered_if_chain(stmt: RenderedIfStmt) -> tuple[list[tuple[str, tuple[RenderedStmt, ...]]], tuple[RenderedStmt, ...] | None]:
+    branches: list[tuple[str, tuple[RenderedStmt, ...]]] = []
+    current = stmt
+    while True:
+        branches.append((current.condition, current.then_block))
+        if current.else_block is None:
+            return branches, None
+        non_blank_else = [item for item in current.else_block if not is_blank_rendered_stmt(item)]
+        if len(non_blank_else) == 1 and isinstance(non_blank_else[0], RenderedIfStmt):
+            current = non_blank_else[0]
+            continue
+        return branches, current.else_block
+
+
+def common_rendered_prefix_length(blocks: list[tuple[RenderedStmt, ...]]) -> int:
+    if not blocks:
+        return 0
+    max_len = min(len(block) for block in blocks)
+    prefix_len = 0
+    for index in range(max_len):
+        first = blocks[0][index]
+        if not isinstance(first, RenderedRawStmt) or not first.text.strip():
+            break
+        if any(block[index] != first for block in blocks[1:]):
+            break
+        prefix_len += 1
+    return prefix_len
+
+
+def rebuild_rendered_if_chain(
+    branches: list[tuple[str, tuple[RenderedStmt, ...]]],
+    else_block: tuple[RenderedStmt, ...] | None,
+) -> RenderedIfStmt:
+    current_else = else_block
+    for condition, then_block in reversed(branches[1:]):
+        current_else = (RenderedIfStmt(condition=condition, then_block=then_block, else_block=current_else),)
+    first_condition, first_then = branches[0]
+    return RenderedIfStmt(condition=first_condition, then_block=first_then, else_block=current_else)
+
+
+def hoist_common_prefix_from_pure_if_chain(
+    stmt: RenderedIfStmt,
+) -> tuple[tuple[RenderedStmt, ...], RenderedIfStmt]:
+    branches, else_block = collect_rendered_if_chain(stmt)
+    if len(branches) < 2 or any(not is_side_effect_free_condition_text(condition) for condition, _ in branches):
+        return (), stmt
+    blocks = [then_block for _, then_block in branches]
+    if else_block is not None:
+        blocks.append(else_block)
+    if len(blocks) < 2:
+        return (), stmt
+    prefix_len = common_rendered_prefix_length(blocks)
+    if prefix_len <= 0:
+        return (), stmt
+    hoisted = blocks[0][:prefix_len]
+    trimmed_branches = [(condition, block[prefix_len:]) for condition, block in branches]
+    trimmed_else = else_block[prefix_len:] if else_block is not None else None
+    return hoisted, rebuild_rendered_if_chain(trimmed_branches, trimmed_else)
+
+
+def flatten_rendered_if_stmt(stmt: RenderedIfStmt) -> RenderedIfStmt:
+    flattened = stmt
+
+    while True:
+        non_blank_then = [item for item in flattened.then_block if not is_blank_rendered_stmt(item)]
+        if len(non_blank_then) != 1 or not isinstance(non_blank_then[0], RenderedIfStmt):
+            break
+        inner = non_blank_then[0]
+        if inner.else_block is None or flattened.else_block is None:
+            break
+        if not condition_implies(inner.condition, flattened.condition):
+            break
+        flattened = RenderedIfStmt(
+            condition=inner.condition,
+            then_block=inner.then_block,
+            else_block=(
+                RenderedIfStmt(
+                    condition=flattened.condition,
+                    then_block=inner.else_block,
+                    else_block=flattened.else_block,
+                ),
+            ),
+        )
+
+    rewritten = rewrite_guarded_noop_if(flattened)
+    if rewritten is not None:
+        flattened = rewritten
+
+    then_block = tuple(flatten_rendered_stmt(item) for item in flattened.then_block)
+    else_block = tuple(flatten_rendered_stmt(item) for item in flattened.else_block) if flattened.else_block is not None else None
+    return RenderedIfStmt(condition=flattened.condition, then_block=then_block, else_block=else_block)
+
+
+def flatten_rendered_stmt(stmt: RenderedStmt) -> RenderedStmt:
+    if isinstance(stmt, RenderedIfStmt):
+        return flatten_rendered_if_stmt(stmt)
+    return stmt
+
+
+def render_rendered_else_if_stmt(stmt: RenderedIfStmt, indent: int, path_condition: str | None = None) -> list[str]:
+    prefix = "    " * indent
+    rendered_condition = simplify_condition_under_path(stmt.condition, path_condition) or stmt.condition
+    lines = [f"{prefix}else if ({rendered_condition})", f"{prefix}{{"]
+    then_path_condition = simplify_condition_conjunction(path_condition, rendered_condition)
+    lines.extend(render_rendered_block(stmt.then_block, indent + 1, then_path_condition))
+    lines.append(f"{prefix}}}")
+    if stmt.else_block is not None:
+        non_blank_else = [item for item in stmt.else_block if not is_blank_rendered_stmt(item)]
+        else_path_condition = simplify_condition_conjunction(path_condition, negate_expr(strip_story_comments_from_condition(rendered_condition)))
+        if len(non_blank_else) == 1 and isinstance(non_blank_else[0], RenderedIfStmt) and len(stmt.else_block) == 1:
+            lines.extend(render_rendered_else_if_stmt(non_blank_else[0], indent, else_path_condition))
+        else:
+            lines.append(f"{prefix}else")
+            lines.append(f"{prefix}{{")
+            lines.extend(render_rendered_block(stmt.else_block, indent + 1, else_path_condition))
+            lines.append(f"{prefix}}}")
+    return lines
+
+
+def render_rendered_stmt(stmt: RenderedStmt, indent: int, path_condition: str | None = None) -> list[str]:
+    prefix = "    " * indent
+    if isinstance(stmt, RenderedRawStmt):
+        return [prefix + stmt.text if stmt.text else ""]
+
+    hoisted_prefix, hoisted_stmt = hoist_common_prefix_from_pure_if_chain(stmt)
+    if hoisted_prefix:
+        lines: list[str] = []
+        for item in hoisted_prefix:
+            lines.extend(render_rendered_stmt(item, indent, path_condition))
+        lines.extend(render_rendered_stmt(hoisted_stmt, indent, path_condition))
+        return lines
+
+    rendered_condition = simplify_condition_under_path(stmt.condition, path_condition) or stmt.condition
+    lines = [f"{prefix}if ({rendered_condition})", f"{prefix}{{"]
+    then_path_condition = simplify_condition_conjunction(path_condition, rendered_condition)
+    lines.extend(render_rendered_block(stmt.then_block, indent + 1, then_path_condition))
+    lines.append(f"{prefix}}}")
+    if stmt.else_block is not None:
+        non_blank_else = [item for item in stmt.else_block if not is_blank_rendered_stmt(item)]
+        else_path_condition = simplify_condition_conjunction(path_condition, negate_expr(strip_story_comments_from_condition(rendered_condition)))
+        if len(non_blank_else) == 1 and isinstance(non_blank_else[0], RenderedIfStmt) and len(stmt.else_block) == 1:
+            lines.extend(render_rendered_else_if_stmt(non_blank_else[0], indent, else_path_condition))
+        else:
+            lines.append(f"{prefix}else")
+            lines.append(f"{prefix}{{")
+            lines.extend(render_rendered_block(stmt.else_block, indent + 1, else_path_condition))
+            lines.append(f"{prefix}}}")
+    return lines
+
+
+def render_rendered_block(statements: tuple[RenderedStmt, ...], indent: int, path_condition: str | None = None) -> list[str]:
+    lines: list[str] = []
+    for stmt in statements:
+        lines.extend(render_rendered_stmt(stmt, indent, path_condition))
+    return lines
+
+
+def flatten_implied_if_else_lines(lines: list[str], indent: int = 1) -> list[str]:
+    if not lines:
+        return lines
+    statements, index = parse_rendered_block(lines, 0, indent)
+    if index != len(lines):
+        return lines
+    flattened = tuple(flatten_rendered_stmt(stmt) for stmt in statements)
+    return render_rendered_block(flattened, indent)
 
 
 def load_trace_events(csb_path: Path, function_name: str, max_steps: int) -> dict[int, dict[str, Any]]:
@@ -2011,16 +2349,20 @@ def to_signed32(value: int) -> int:
 
 def format_float_literal(raw_value: int) -> str:
     value = struct.unpack("<f", struct.pack("<I", raw_value & 0xFFFFFFFF))[0]
-    text = f"{value:.6g}"
-    if "e" not in text and "." not in text:
+    text = f"{value:.9f}".rstrip("0").rstrip(".")
+    if text in {"-0", "+0", ""}:
+        text = "0"
+    if "." not in text:
         text += ".0"
     return text
 
 
 def format_double_literal(low_value: int, high_value: int) -> str:
     value = struct.unpack("<d", struct.pack("<II", low_value & 0xFFFFFFFF, high_value & 0xFFFFFFFF))[0]
-    text = f"{value:.15g}"
-    if "e" not in text and "." not in text:
+    text = f"{value:.15f}".rstrip("0").rstrip(".")
+    if text in {"-0", "+0", ""}:
+        text = "0"
+    if "." not in text:
         text += ".0"
     return text
 
@@ -2043,6 +2385,8 @@ def format_symbolic_value(value: SymbolicValue, declared_type: str) -> str:
             return "true" if value.raw else "false"
         return "/* bool */"
     if declared_type == "float":
+        if value.text is not None and value.kind not in {"string_lit", "string_obj", "string_id"}:
+            return value.text
         if value.kind in {"call_expr", "script_call"} and value.text is not None:
             return value.text
         if value.raw is not None:
@@ -2131,6 +2475,29 @@ def symbolic_source_expr(value: SymbolicValue) -> str:
     if value.raw is not None:
         return str(to_signed32(value.raw))
     return "/* unknown */"
+
+
+def make_symbolic_unary_expr(value: SymbolicValue, operator: str) -> SymbolicValue:
+    operand_text = symbolic_source_expr(value)
+    if operand_text == "/* unknown */":
+        return SymbolicValue(kind="unknown")
+    return SymbolicValue(kind="arith_expr", text=f"{operator}({operand_text})")
+
+
+def make_symbolic_binary_expr(lhs: SymbolicValue, rhs: SymbolicValue, operator: str) -> SymbolicValue:
+    lhs_text = symbolic_source_expr(lhs)
+    rhs_text = symbolic_source_expr(rhs)
+    if lhs_text == "/* unknown */" or rhs_text == "/* unknown */":
+        return SymbolicValue(kind="unknown")
+    return SymbolicValue(kind="arith_expr", text=f"({lhs_text} {operator} {rhs_text})")
+
+
+def coerce_symbolic_value_to_floatish(value: SymbolicValue) -> SymbolicValue:
+    if value.text is not None and value.kind not in {"string_lit", "string_obj", "string_id"}:
+        return clone_symbolic_value(value, kind="arith_expr")
+    if value.raw is not None:
+        return SymbolicValue(kind="float_lit", text=format_float_literal(value.raw))
+    return SymbolicValue(kind="unknown")
 
 
 def is_empty_string_expr_text(text: str) -> bool:
@@ -2287,6 +2654,51 @@ def reconstruct_symbolic_state(
 
         if inst.opcode == 0x59:
             stack.append(SymbolicValue(kind="unknown"))
+            continue
+
+        if inst.opcode in {0x51, 0x52, 0x53} and stack:
+            stack[-1] = clone_symbolic_value(stack[-1], kind="arith_expr")
+            continue
+        if inst.opcode == 0x54 and stack:
+            stack[-1] = coerce_symbolic_value_to_floatish(stack[-1])
+            continue
+
+        if inst.opcode == 0x45 and stack:
+            operand = stack.pop()
+            stack.append(make_symbolic_unary_expr(operand, "-"))
+            continue
+
+        if inst.opcode == 0x46 and stack:
+            operand = stack.pop()
+            stack.append(make_symbolic_binary_expr(operand, SymbolicValue(kind="double_lit", text="1.0"), "+"))
+            continue
+
+        if inst.opcode == 0x47 and stack:
+            operand = stack.pop()
+            stack.append(make_symbolic_binary_expr(operand, SymbolicValue(kind="double_lit", text="1.0"), "-"))
+            continue
+
+        if inst.opcode in {0x48, 0x49, 0x4A, 0x4B, 0x4C} and len(stack) >= 2:
+            rhs = stack.pop()
+            lhs = stack.pop()
+            operator = {
+                0x48: "+",
+                0x49: "-",
+                0x4A: "*",
+                0x4B: "/",
+                0x4C: "%",
+            }[inst.opcode]
+            stack.append(make_symbolic_binary_expr(lhs, rhs, operator))
+            continue
+        if inst.opcode == 0x4E and len(stack) >= 2:
+            rhs = stack.pop()
+            lhs = stack.pop()
+            stack.append(
+                SymbolicValue(
+                    kind="compare_result",
+                    text=f"dcmp({symbolic_source_expr(lhs)}, {symbolic_source_expr(rhs)})",
+                )
+            )
             continue
 
         if inst.opcode == 0x00 and inst.imm_u16 is not None:
@@ -2575,6 +2987,15 @@ def expr_unknown(label: str = "unknown") -> Expr:
     return Expr(kind="unknown", text=label)
 
 
+def coerce_expr_to_floatish(expr: Expr) -> Expr:
+    if expr.kind == "literal":
+        try:
+            return Expr(kind="literal", text=format_float_literal(int(expr.text, 0)))
+        except ValueError:
+            return expr
+    return expr
+
+
 def format_global_symbol(index: int) -> str:
     name = get_global_variable_names().get(index)
     if name is not None:
@@ -2668,9 +3089,9 @@ def branch_condition_from_expr(branch_opcode: int, expr: Expr | None) -> tuple[s
 
     text = expr_text(expr)
     if branch_opcode == 0x0F:
-        return f"!({text})", text
+        return negate_expr(text), text
     if branch_opcode == 0x10:
-        return text, f"!({text})"
+        return text, negate_expr(text)
     if branch_opcode == 0x5B:
         return f"({text}) < 0", f"({text}) >= 0"
     if branch_opcode == 0x5C:
@@ -2844,7 +3265,7 @@ def reconstruct_branch_condition_for_block(
             continue
         if inst.opcode == 0x11:
             operand = pop_expr()
-            expr_stack.append(Expr(kind="bool", text=f"!({expr_text(operand)})"))
+            expr_stack.append(Expr(kind="bool", text=negate_expr(expr_text(operand))))
             continue
         if inst.opcode == 0x12:
             operand = pop_expr()
@@ -2903,6 +3324,51 @@ def reconstruct_branch_condition_for_block(
             lhs = pop_expr()
             expr_stack.append(Expr(kind="arith", text=f"({expr_text(lhs)} % {expr_text(rhs)})"))
             continue
+        if inst.opcode == 0x45:
+            operand = pop_expr()
+            expr_stack.append(Expr(kind="arith", text=f"-({expr_text(operand)})"))
+            continue
+        if inst.opcode == 0x46:
+            operand = pop_expr()
+            expr_stack.append(Expr(kind="arith", text=f"({expr_text(operand)} + 1.0)"))
+            continue
+        if inst.opcode == 0x47:
+            operand = pop_expr()
+            expr_stack.append(Expr(kind="arith", text=f"({expr_text(operand)} - 1.0)"))
+            continue
+        if inst.opcode == 0x48:
+            rhs = pop_expr()
+            lhs = pop_expr()
+            expr_stack.append(Expr(kind="arith", text=f"({expr_text(lhs)} + {expr_text(rhs)})"))
+            continue
+        if inst.opcode == 0x49:
+            rhs = pop_expr()
+            lhs = pop_expr()
+            expr_stack.append(Expr(kind="arith", text=f"({expr_text(lhs)} - {expr_text(rhs)})"))
+            continue
+        if inst.opcode == 0x4A:
+            rhs = pop_expr()
+            lhs = pop_expr()
+            expr_stack.append(Expr(kind="arith", text=f"({expr_text(lhs)} * {expr_text(rhs)})"))
+            continue
+        if inst.opcode == 0x4B:
+            rhs = pop_expr()
+            lhs = pop_expr()
+            expr_stack.append(Expr(kind="arith", text=f"({expr_text(lhs)} / {expr_text(rhs)})"))
+            continue
+        if inst.opcode == 0x4C:
+            rhs = pop_expr()
+            lhs = pop_expr()
+            expr_stack.append(Expr(kind="arith", text=f"({expr_text(lhs)} % {expr_text(rhs)})"))
+            continue
+        if inst.opcode in {0x51, 0x52, 0x53}:
+            operand = pop_expr()
+            expr_stack.append(operand)
+            continue
+        if inst.opcode == 0x54:
+            operand = pop_expr()
+            expr_stack.append(coerce_expr_to_floatish(operand))
+            continue
         if inst.opcode == 0x1D:
             rhs = pop_expr()
             lhs = pop_expr()
@@ -2917,6 +3383,11 @@ def reconstruct_branch_condition_for_block(
             rhs = pop_expr()
             lhs = pop_expr()
             expr_stack.append(Expr(kind="compare_result", text=f"pcmp({expr_text(lhs)}, {expr_text(rhs)})", lhs=expr_text(lhs), rhs=expr_text(rhs)))
+            continue
+        if inst.opcode == 0x4E:
+            rhs = pop_expr()
+            lhs = pop_expr()
+            expr_stack.append(Expr(kind="compare_result", text=f"dcmp({expr_text(lhs)}, {expr_text(rhs)})", lhs=expr_text(lhs), rhs=expr_text(rhs)))
             continue
         if inst.opcode == 0x5F and inst.imm_u32 is not None:
             lhs = pop_expr()
@@ -3058,6 +3529,10 @@ def simplify_condition_conjunction(lhs: str | None, rhs: str | None) -> str | No
 DERIVED_CONDITION_MAX_LEN = 256
 DERIVED_CONDITION_MAX_OPS = 12
 DERIVED_CONDITION_COMPLEX_OR_FALLBACK_MIN_TERMS = 3
+HIDDEN_GLOBAL_IMM_ATOM_RE = re.compile(r"global_imm_\d+")
+TRUTHY_COMPARE_CALL_RE = re.compile(
+    rf"(?P<op>{COMPARE_FN_PATTERN})\(\s*(?P<lhs>{COMPARE_ARG_PATTERN})\s*,\s*(?P<rhs>{COMPARE_ARG_PATTERN})\s*\)"
+)
 
 
 @dataclass(frozen=True)
@@ -3134,8 +3609,51 @@ def parse_bool_expr(text: str) -> BoolExpr:
 
     if normalized.startswith("!(") and strip_balanced_outer_parens(normalized[1:]) == normalized[2:-1].strip():
         return BoolExpr(kind="not", children=(parse_bool_expr(normalized[2:-1]),))
+    if normalized.startswith("!"):
+        inner = normalized[1:].strip()
+        if inner:
+            return BoolExpr(kind="not", children=(parse_bool_expr(inner),))
 
     return BoolExpr(kind="atom", value=normalized)
+
+
+@lru_cache(maxsize=8192)
+def is_hidden_global_imm_atom(text: str) -> bool:
+    return HIDDEN_GLOBAL_IMM_ATOM_RE.fullmatch(strip_balanced_outer_parens(text)) is not None
+
+
+def prune_hidden_global_imm_expr(expr: BoolExpr) -> BoolExpr | None:
+    if expr.kind == "const":
+        return expr
+    if expr.kind == "atom":
+        return None if is_hidden_global_imm_atom(str(expr.value)) else expr
+    if expr.kind == "not":
+        child = prune_hidden_global_imm_expr(expr.children[0])
+        if child is None:
+            return None
+        if child.kind == "const":
+            return BoolExpr(kind="const", value=not bool(child.value))
+        return BoolExpr(kind="not", children=(child,))
+    if expr.kind == "and":
+        children = [child for child in (prune_hidden_global_imm_expr(item) for item in expr.children) if child is not None]
+        if not children:
+            return None
+        return make_and_expr(children)
+    if expr.kind == "or":
+        children = [child for child in (prune_hidden_global_imm_expr(item) for item in expr.children) if child is not None]
+        if not children:
+            return None
+        return make_or_expr(children)
+    return expr
+
+
+@lru_cache(maxsize=8192)
+def render_truthy_compare_call_atom(text: str) -> str | None:
+    normalized = strip_balanced_outer_parens(text)
+    match = TRUTHY_COMPARE_CALL_RE.fullmatch(normalized)
+    if match is None:
+        return None
+    return f"{match.group('lhs').strip()} != {match.group('rhs').strip()}"
 
 
 @lru_cache(maxsize=8192)
@@ -3339,7 +3857,7 @@ def render_numeric_interval_condition(
 def render_bool_assignment_condition(assignments: list[tuple[str, bool]]) -> str | None:
     parts: list[str] = []
     for atom, value in assignments:
-        parts.append(atom if value else f"!({atom})")
+        parts.append(atom if value else negate_expr(atom))
     if not parts:
         return None
     if len(parts) == 1:
@@ -3519,8 +4037,14 @@ def remove_known_expr(expr: BoolExpr, known_expr: BoolExpr) -> BoolExpr:
 def simplify_condition_text_basic(text: str | None) -> str | None:
     if text is None:
         return None
-    simplified = simplify_bool_expr(parse_bool_expr(text))
-    return render_bool_expr(simplified)
+    normalized_text, _ = rewrite_script_bool_condition_text(text)
+    simplified = simplify_bool_expr(parse_bool_expr(normalized_text))
+    pruned_hidden = prune_hidden_global_imm_expr(simplified)
+    if pruned_hidden is not None:
+        simplified = simplify_bool_expr(pruned_hidden)
+    rendered = render_bool_expr(simplified)
+    normalized_rendered, _ = rewrite_script_bool_condition_text(rendered)
+    return normalized_rendered
 
 
 def bool_expr_sort_key(expr: BoolExpr) -> str:
@@ -3634,10 +4158,12 @@ def render_bool_expr(expr: BoolExpr, parent_prec: int = 0) -> str:
     if expr.kind == "const":
         return "true" if expr.value else "false"
     if expr.kind == "atom":
-        return str(expr.value)
+        atom_text = str(expr.value)
+        compare_text = render_truthy_compare_call_atom(atom_text)
+        return compare_text if compare_text is not None else atom_text
     if expr.kind == "not":
         inner = render_bool_expr(expr.children[0], precedence["not"])
-        text = f"!({inner})" if expr.children[0].kind != "atom" else f"!({inner})"
+        text = negate_expr(inner)
     else:
         op = " && " if expr.kind == "and" else " || "
         text = op.join(render_bool_expr(child, precedence[expr.kind]) for child in expr.children)
@@ -5134,6 +5660,8 @@ def generate_pal4_structured(
         )
         body_lines = declaration_lines + body_lines
         body_lines = apply_semantic_local_aliases_lines(body_lines, semantic_aliases)
+        body_lines = normalize_compile_back_body_lines(body_lines)
+        body_lines = flatten_implied_if_else_lines(body_lines)
         body_lines = normalize_compile_back_body_lines(body_lines)
         if body_lines:
             lines.extend(body_lines)

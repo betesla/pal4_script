@@ -1,0 +1,14 @@
+{
+  "default": {
+    "talk_helper_threshold": 1000000000,
+    "talk_helper_max_bytes": 1000000000,
+    "extract_gitalk_threshold": 1000000000
+  },
+  "modules": {
+    "M01": {
+      "talk_helper_threshold": 40,
+      "talk_helper_max_bytes": 12000,
+      "extract_gitalk_threshold": 16
+    }
+  }
+}

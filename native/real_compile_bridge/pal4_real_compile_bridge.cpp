@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cstring>
 #include <cstdlib>
 #include <cstdint>
 #include <cstdio>
@@ -18,6 +19,9 @@ constexpr uintptr_t kRvaGIsCsbMode = 0x8C27FCu - kExpectedImageBase;
 constexpr uintptr_t kRvaPalScriptExeGetInstance = 0x600110u - kExpectedImageBase;
 constexpr uintptr_t kRvaScriptInitialize = 0x670000u - kExpectedImageBase;
 constexpr uintptr_t kRvaCleanupAllScripts = 0x6700E0u - kExpectedImageBase;
+constexpr uintptr_t kRvaGetRenderSystem = 0x409910u - kExpectedImageBase;
+constexpr uintptr_t kRvaInitializeConsole = 0x418EE0u - kExpectedImageBase;
+constexpr uintptr_t kRvaPalConsoleAddOutputLine = 0x419340u - kExpectedImageBase;
 constexpr uintptr_t kRvaCreateScriptInterpreter = 0x7DE4C0u - kExpectedImageBase;
 constexpr uintptr_t kRvaScriptObjectInitialize = 0x7DE7D0u - kExpectedImageBase;
 constexpr uintptr_t kRvaScriptCompileModuleAddSource = 0x7E5770u - kExpectedImageBase;
@@ -36,10 +40,19 @@ constexpr uintptr_t kRvaExceptionWhat = 0x7DE450u - kExpectedImageBase;
 constexpr uintptr_t kRvaScriptReleaseException = 0x7DE5D0u - kExpectedImageBase;
 constexpr uintptr_t kScriptContextOffset = 0x54u;
 constexpr DWORD kDefaultDelayMs = 1500;
+constexpr uintptr_t kConsoleInputOffset = 44u;
+constexpr uintptr_t kConsoleCommandTableOffset = 1644u;
+constexpr uintptr_t kConsoleCommandStride = 136u;
+constexpr uintptr_t kConsoleCommandNameOffset = 4u;
+constexpr uintptr_t kConsoleCommandCountOffset = 19052u;
+constexpr size_t kConsoleInputMax = 100u;
 
 using PalScriptExeGetInstanceFn = void *(__cdecl *)();
 using ScriptInitializeFn = int (__cdecl *)();
 using CleanupAllScriptsFn = int (__cdecl *)();
+using GetRenderSystemFn = void *(__cdecl *)();
+using InitializeConsoleFn = int (__cdecl *)();
+using PalConsoleAddOutputLineFn = int (__cdecl *)(int, const char *, ...);
 using CreateScriptInterpreterFn = void *(__cdecl *)(int, char *, char *, char *, int, int);
 using ScriptObjectInitializeFn = int (__thiscall *)(void *, int (__stdcall *)(unsigned int), int);
 using ScriptCompileModuleAddSourceFn = int (__thiscall *)(void *, char *, const void *, char *, int, int, char);
@@ -56,6 +69,8 @@ using ScriptHandleExecutionExceptionFn = char (__thiscall *)(void *, void *);
 using ScriptGetFunctionNameFn = char *(__thiscall *)(void *);
 using ExceptionWhatFn = const char *(__thiscall *)(void *);
 using ScriptReleaseExceptionFn = int (__cdecl *)(void *);
+using RenderInputHandlerFn = int (__cdecl *)(void *);
+using RenderCharHandlerFn = int (__cdecl *)(unsigned int);
 
 struct Request {
     int request_id = 0;
@@ -71,6 +86,201 @@ struct Request {
     std::string script_full_path;
     std::string script_name;
 };
+
+struct ConsoleHookState {
+    bool installed = false;
+    HMODULE module_base = nullptr;
+    uintptr_t render_system_ptr = 0;
+    uintptr_t console_ptr = 0;
+    uintptr_t original_slot48 = 0;
+    uintptr_t original_slot52 = 0;
+    uintptr_t original_slot56 = 0;
+};
+
+ConsoleHookState g_console_hook;
+
+const char kUnknownCommandFormat[] = "Unknown command: %s";
+
+uintptr_t ResolveAddress(HMODULE module, uintptr_t rva);
+
+char *GetConsoleInputBuffer(uintptr_t console_ptr) {
+    if (!console_ptr) {
+        return nullptr;
+    }
+    return reinterpret_cast<char *>(console_ptr + kConsoleInputOffset);
+}
+
+size_t FindConsoleCursor(const char *buffer) {
+    if (!buffer) {
+        return 0;
+    }
+    for (size_t i = 0; i + 1 < kConsoleInputMax; ++i) {
+        if (buffer[i] == '_' || buffer[i] == '\0') {
+            return i;
+        }
+    }
+    return kConsoleInputMax - 2;
+}
+
+void ResetConsoleInputBuffer(char *buffer) {
+    if (!buffer) {
+        return;
+    }
+    std::memset(buffer, 0, kConsoleInputMax);
+    buffer[0] = '_';
+}
+
+uintptr_t GetConsolePtrFromState() {
+    if (!g_console_hook.module_base) {
+        return 0;
+    }
+    const uintptr_t addr = ResolveAddress(g_console_hook.module_base, 0x8E40E4u - kExpectedImageBase);
+    return static_cast<uintptr_t>(*reinterpret_cast<volatile int *>(addr));
+}
+
+bool IsConsoleActive() {
+    const uintptr_t console_ptr = GetConsolePtrFromState();
+    if (!console_ptr) {
+        return false;
+    }
+    return *reinterpret_cast<volatile int *>(console_ptr) != 0;
+}
+
+int DispatchConsoleCommand(uintptr_t console_ptr, const char *line) {
+    if (!console_ptr || !line || !*line) {
+        return 1;
+    }
+
+    char command_name[33] = {};
+    size_t name_len = 0;
+    while (line[name_len] && line[name_len] != ' ' && name_len < 32) {
+        command_name[name_len] = line[name_len];
+        ++name_len;
+    }
+    command_name[name_len] = '\0';
+
+    const int command_count = *reinterpret_cast<volatile int *>(console_ptr + kConsoleCommandCountOffset);
+    for (int i = 0; i < command_count; ++i) {
+        const uintptr_t entry = console_ptr + kConsoleCommandTableOffset + static_cast<uintptr_t>(i) * kConsoleCommandStride;
+        const auto handler = reinterpret_cast<int (__cdecl *)(char *)>(*reinterpret_cast<volatile uintptr_t *>(entry));
+        const char *registered_name = reinterpret_cast<const char *>(entry + kConsoleCommandNameOffset);
+        if (handler && registered_name && _stricmp(command_name, registered_name) == 0) {
+            return handler(const_cast<char *>(line));
+        }
+    }
+
+    if (g_console_hook.module_base) {
+        const auto output_fn = reinterpret_cast<PalConsoleAddOutputLineFn>(
+            ResolveAddress(g_console_hook.module_base, kRvaPalConsoleAddOutputLine));
+        if (output_fn) {
+            output_fn(static_cast<int>(console_ptr), kUnknownCommandFormat, line);
+        }
+    }
+    return 1;
+}
+
+int __cdecl ConsoleKeyDownHook(void *arg) {
+    if (IsConsoleActive()) {
+        return 1;
+    }
+    const auto original = reinterpret_cast<RenderInputHandlerFn>(g_console_hook.original_slot48);
+    return original ? original(arg) : 2;
+}
+
+int __cdecl ConsoleKeyUpHook(void *arg) {
+    if (IsConsoleActive()) {
+        return 1;
+    }
+    const auto original = reinterpret_cast<RenderInputHandlerFn>(g_console_hook.original_slot52);
+    return original ? original(arg) : 2;
+}
+
+int __cdecl ConsoleCharHook(unsigned int ch) {
+    const uintptr_t console_ptr = GetConsolePtrFromState();
+    if (!console_ptr || !*reinterpret_cast<volatile int *>(console_ptr)) {
+        const auto original = reinterpret_cast<RenderCharHandlerFn>(g_console_hook.original_slot56);
+        return original ? original(ch) : 2;
+    }
+
+    char *buffer = GetConsoleInputBuffer(console_ptr);
+    if (!buffer) {
+        return 1;
+    }
+
+    const size_t cursor = FindConsoleCursor(buffer);
+    if (ch == 13) {
+        if (cursor == 0) {
+            ResetConsoleInputBuffer(buffer);
+            return 1;
+        }
+        char line[kConsoleInputMax] = {};
+        std::memcpy(line, buffer, cursor);
+        line[cursor] = '\0';
+        DispatchConsoleCommand(console_ptr, line);
+        ResetConsoleInputBuffer(buffer);
+        return 1;
+    }
+    if (ch == 8) {
+        if (cursor > 0) {
+            buffer[cursor - 1] = '_';
+            buffer[cursor] = '\0';
+        } else {
+            ResetConsoleInputBuffer(buffer);
+        }
+        return 1;
+    }
+    if (ch >= 32 && ch < 127) {
+        if (cursor + 2 < kConsoleInputMax) {
+            buffer[cursor] = static_cast<char>(ch);
+            buffer[cursor + 1] = '_';
+            buffer[cursor + 2] = '\0';
+        }
+        return 1;
+    }
+    return 1;
+}
+
+bool InstallConsoleInputHook(HMODULE module_base, uintptr_t *render_system_ptr, uintptr_t *console_ptr) {
+    const auto get_render_system = reinterpret_cast<GetRenderSystemFn>(ResolveAddress(module_base, kRvaGetRenderSystem));
+    const auto init_console = reinterpret_cast<InitializeConsoleFn>(ResolveAddress(module_base, kRvaInitializeConsole));
+    if (!get_render_system || !init_console) {
+        return false;
+    }
+
+    const uintptr_t rs_ptr = reinterpret_cast<uintptr_t>(get_render_system());
+    const uintptr_t pc_ptr = static_cast<uintptr_t>(init_console());
+    if (!rs_ptr || !pc_ptr) {
+        return false;
+    }
+
+    *reinterpret_cast<volatile int *>(pc_ptr) = 1;
+
+    auto *slot48 = reinterpret_cast<volatile uintptr_t *>(rs_ptr + 48);
+    auto *slot52 = reinterpret_cast<volatile uintptr_t *>(rs_ptr + 52);
+    auto *slot56 = reinterpret_cast<volatile uintptr_t *>(rs_ptr + 56);
+
+    if (!g_console_hook.installed) {
+        g_console_hook.original_slot48 = *slot48;
+        g_console_hook.original_slot52 = *slot52;
+        g_console_hook.original_slot56 = *slot56;
+    }
+
+    *slot48 = reinterpret_cast<uintptr_t>(&ConsoleKeyDownHook);
+    *slot52 = reinterpret_cast<uintptr_t>(&ConsoleKeyUpHook);
+    *slot56 = reinterpret_cast<uintptr_t>(&ConsoleCharHook);
+
+    g_console_hook.installed = true;
+    g_console_hook.module_base = module_base;
+    g_console_hook.render_system_ptr = rs_ptr;
+    g_console_hook.console_ptr = pc_ptr;
+    if (render_system_ptr) {
+        *render_system_ptr = rs_ptr;
+    }
+    if (console_ptr) {
+        *console_ptr = pc_ptr;
+    }
+    return true;
+}
 
 std::wstring GetEnvValue(const wchar_t *name) {
     DWORD needed = GetEnvironmentVariableW(name, nullptr, 0);
@@ -654,6 +864,43 @@ std::string BuildProbeResponse(const Request &request, HMODULE module_base) {
     out << "  \"cleanup_scripts_called\": " << (request.cleanup_scripts ? "true" : "false") << ",\n";
     out << "  \"cleanup_scripts_ok\": " << (cleanup_ok ? "true" : "false") << ",\n";
     out << "  \"cleanup_scripts_seh\": " << cleanup_seh << "\n";
+    out << "}\n";
+    return out.str();
+}
+
+std::string BuildHookConsoleInputResponse(const Request &request, HMODULE module_base) {
+    uintptr_t render_system_ptr = 0;
+    uintptr_t console_ptr = 0;
+    const bool hook_ok = InstallConsoleInputHook(module_base, &render_system_ptr, &console_ptr);
+    const int console_active = console_ptr ? *reinterpret_cast<volatile int *>(console_ptr) : 0;
+    const char *buffer = GetConsoleInputBuffer(console_ptr);
+    std::string buffer_preview;
+    if (buffer) {
+        size_t len = 0;
+        while (len < 31 && buffer[len] != '\0') {
+            ++len;
+        }
+        buffer_preview.assign(buffer, buffer + len);
+    }
+
+    std::ostringstream out;
+    out << "{\n";
+    out << "  \"status\": \"" << (hook_ok ? "ok" : "error") << "\",\n";
+    out << "  \"request_id\": " << request.request_id << ",\n";
+    out << "  \"command\": \"" << JsonEscape(request.command) << "\",\n";
+    out << "  \"pid\": " << GetCurrentProcessId() << ",\n";
+    out << "  \"module_base\": \"" << HexString(reinterpret_cast<uintptr_t>(module_base)) << "\",\n";
+    out << "  \"hook_ok\": " << (hook_ok ? "true" : "false") << ",\n";
+    out << "  \"render_system_ptr\": \"" << HexString(render_system_ptr) << "\",\n";
+    out << "  \"console_ptr\": \"" << HexString(console_ptr) << "\",\n";
+    out << "  \"console_active\": " << console_active << ",\n";
+    out << "  \"buffer_preview\": \"" << JsonEscape(buffer_preview) << "\",\n";
+    out << "  \"original_slot48\": \"" << HexString(g_console_hook.original_slot48) << "\",\n";
+    out << "  \"original_slot52\": \"" << HexString(g_console_hook.original_slot52) << "\",\n";
+    out << "  \"original_slot56\": \"" << HexString(g_console_hook.original_slot56) << "\",\n";
+    out << "  \"current_slot48\": \"" << HexString(render_system_ptr ? *reinterpret_cast<volatile uintptr_t *>(render_system_ptr + 48) : 0) << "\",\n";
+    out << "  \"current_slot52\": \"" << HexString(render_system_ptr ? *reinterpret_cast<volatile uintptr_t *>(render_system_ptr + 52) : 0) << "\",\n";
+    out << "  \"current_slot56\": \"" << HexString(render_system_ptr ? *reinterpret_cast<volatile uintptr_t *>(render_system_ptr + 56) : 0) << "\"\n";
     out << "}\n";
     return out.str();
 }
@@ -1346,6 +1593,8 @@ DWORD WINAPI BridgeThread(void *) {
         std::string response;
         if (request.command == "probe") {
             response = BuildProbeResponse(request, GetModuleHandleW(nullptr));
+        } else if (request.command == "hook_console_input") {
+            response = BuildHookConsoleInputResponse(request, GetModuleHandleW(nullptr));
         } else if (request.command == "compile_cs_entry") {
             response = BuildCompileCsEntryResponse(request, GetModuleHandleW(nullptr));
         } else if (request.command == "compile_cs_module") {

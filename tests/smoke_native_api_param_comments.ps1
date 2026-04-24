@@ -197,8 +197,8 @@ if ($content8 -notmatch 'giWorldMapSetState\("M11", 1\); // 设置世界地图�
 }
 
 $content9 = Get-Content -Raw -LiteralPath $musicStructured
-if ($content9 -notmatch 'giBGMConfigSetMusic\("P02\.mp3"\); // 设置当前区域的背景音乐；参数：第1参=背景音乐资源名') {
-    throw "Music should include parameter meanings for giBGMConfigSetMusic"
+if ($content9 -notmatch 'giBGMConfigSetMusic\("P02\.mp3"\); // 写入背景音乐播放器的目标曲名；参数：第1参=背景音乐资源名') {
+    throw "Music should include precise semantics for giBGMConfigSetMusic"
 }
 
 $coverageOutput = & python .\tools\report_native_api_semantics_coverage.py 2>&1

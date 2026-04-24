@@ -1,15 +1,35 @@
 # Build and test outputs
 .test_tmp/
+.tested/
 tests/reports/
 pal4_runtime_gcc.exe
 
+# Generated reports / exports / logs
+pal4_story_node_browser.html
+test_report.txt
+*.log
+
 # Local Python caches
 __pycache__/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
 
 # Local reports / backups
-test_report.txt
 datas/*备份
 db/Pal4db.json
 datas/
 *.obj
 *.exe
+
+# Common C/C++ and IDE build artifacts
+.vs/
+*.dll
+*.exp
+*.ilk
+*.lib
+*.pdb
+*.suo
+*.user
+*.VC.db
+*.VC.VC.opendb

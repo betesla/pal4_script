@@ -6,24 +6,30 @@ if (!(Test-Path $gameExe)) {
     throw "launch.exe not found: $gameExe"
 }
 
-$sourceRoot = Join-Path $repoRoot ".test_tmp\\real_compile_batch\\structured_all_attempt2_sources"
-if (!(Test-Path (Join-Path $sourceRoot "Q02.cs"))) {
-    throw "missing source: Q02.cs"
-}
-if (!(Test-Path (Join-Path $sourceRoot "Q08.cs"))) {
-    throw "missing source: Q08.cs"
+$sourceTemplate = Join-Path $repoRoot "spec\\real_compile_smoke.cs"
+if (!(Test-Path $sourceTemplate)) {
+    throw "compile smoke source not found: $sourceTemplate"
 }
 
-$buildScript = Join-Path $repoRoot "tools\\build_real_compile_bridge.ps1"
-& powershell -ExecutionPolicy Bypass -File $buildScript -OutDir ".test_tmp\\real_compile_bridge\\bin"
+& (Join-Path $PSScriptRoot "ensure_real_compile_bridge.ps1")
 
 $batchDir = Join-Path $repoRoot ".test_tmp\\real_compile_batch\\restart_failure_smoke_sources"
 $resultDir = Join-Path $repoRoot ".test_tmp\\real_compile_batch\\restart_failure_smoke_run"
 New-Item -ItemType Directory -Force -Path $batchDir | Out-Null
-Copy-Item -LiteralPath (Join-Path $sourceRoot "Q02.cs") -Destination (Join-Path $batchDir "Q02.cs") -Force
-Copy-Item -LiteralPath (Join-Path $sourceRoot "Q08.cs") -Destination (Join-Path $batchDir "Q08.cs") -Force
 
-python .\tools\real_compile_batch_verify.py --skip-build --attempt-count 1 --game-exe $gameExe --source-dir $batchDir --out-dir $resultDir
+$brokenPath = Join-Path $batchDir "BrokenAlpha.cs"
+$brokenSource = @"
+void BrokenAlpha()
+{
+    if (
+}
+"@
+[System.IO.File]::WriteAllText($brokenPath, $brokenSource, [System.Text.Encoding]::ASCII)
+
+$validPath = Join-Path $batchDir "ValidBeta.cs"
+Copy-Item -LiteralPath $sourceTemplate -Destination $validPath -Force
+
+python .\tools\real_compile_batch_verify.py --skip-build --attempt-count 1 --game-exe $gameExe --source-dir $batchDir --script-name "NewGame" --out-dir $resultDir
 
 $summaryPath = Join-Path $resultDir "summary.json"
 if (!(Test-Path $summaryPath)) {
@@ -37,14 +43,17 @@ if ($summary.files -ne 2) {
 
 $first = $summary.results[0]
 $second = $summary.results[1]
-if ($first.source_name -ne "Q02.cs" -or $second.source_name -ne "Q08.cs") {
-    throw "expected sorted sources Q02.cs then Q08.cs"
+if ($first.source_name -ne "BrokenAlpha.cs" -or $second.source_name -ne "ValidBeta.cs") {
+    throw "expected sorted sources BrokenAlpha.cs then ValidBeta.cs"
 }
 if (-not $first.session_restarted_after_attempt) {
-    throw "expected Q02 failure to trigger session restart"
+    throw "expected BrokenAlpha failure to trigger session restart"
 }
 if ($first.pid -eq $second.pid) {
-    throw "expected Q08 to run in a new launch.exe pid after Q02 failure"
+    throw "expected ValidBeta to run in a new launch.exe pid after BrokenAlpha failure"
+}
+if (-not $second.compile_success) {
+    throw "expected ValidBeta to compile successfully after session restart"
 }
 
 Write-Output "OK real compile restart-on-failure smoke passed"

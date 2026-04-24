@@ -3,8 +3,291 @@
 - 下次重开会话优先阅读：
   - [docs/session_handoff_20260326.md](/I:/PAL4/projects/pal4_script_parser/docs/session_handoff_20260326.md)
   - [docs/session_handoff_20260329_real_compile.md](/I:/PAL4/projects/pal4_script_parser/docs/session_handoff_20260329_real_compile.md)
+  - [docs/scene_script_binding.md](/I:/PAL4/projects/pal4_script_parser/docs/scene_script_binding.md)
 
 - 第一步是严格确保csb文件的结构解析正确
+- 2026-04-07：`gi` 参数可读性与 bool flag 消费链又压实了一轮
+  - `tools/generate_gi_header.py` / `tools/decompile_csb.py` 已支持语义层显式 `param_names`
+    - 以后不必再只靠 `param_notes` 启发式生成参数名
+  - 已确认一大类脚本 API 末尾 `bool` 的真实消费链：
+    - `StringBuffer_Constructor(mode)` -> `StringBuffer_Flush` -> `scriptCacheSetExecutionFlag`
+    - `LogSystem_ProcessMessages` 在 handler 结束后清 flag 并恢复脚本执行
+    - 因而这些接口上的末尾 `bool` 现在可高置信标成：
+      - `wait_until_done`
+      - 语义是：
+        - `true = 阻塞脚本直到动作/移动/镜头/效果完成`
+        - `false = 启动后立即继续执行后续脚本`
+  - 本轮已补到 `.tested/pal4_script_api.h` 的代表类：
+    - `giPlayerDoAction / giNpcDoAction`
+    - `giPlayerWalkTo / giPlayerRunTo / giNpcWalkTo / giNpcRunTo / gi*BackTo`
+    - `gi*FaceTo* / gi*SetDir`
+    - `giPlayer/NpcBlendIn/Out`
+    - `giCameraRunSingle / giCameraRunCircle`
+    - `giFlashIn/OutBlack / White / Red`
+  - 相机控制 bool 也已由 IDA 消费链坐实：
+    - `Camera_UpdateMatrix(a2)`
+    - `a2 != 0`：
+      - 保持当前 `look-at` 不变，反算相机位置
+    - `a2 == 0`：
+      - 保持当前位置不变，重算 `look-at`
+    - 因而头文件里现已使用：
+      - `keep_look_at`
+  - 闪屏控制额外确认：
+    - `PalScreenEffect_StartFade` 中：
+      - `FlashOut*` 的第一个布尔值是 `hold_*_screen`
+      - 末尾布尔值仍是 `wait_until_done`
+    - `giFlashInRed` 的中间那个布尔值在当前 exe call site 中未被消费
+  - 本轮也已同步纠偏 IDA：
+    - `0x41F730 -> PalScreenEffect_GetSingleton`
+    - `0x41F910 -> PalScreenEffect_StartFade`
+    - 并给 `StringBuffer_Constructor / StringBuffer_Flush / Camera_UpdateMatrix` 补了函数注释说明 flag 语义
+- 2026-04-06：逆向流程规则补强
+  - 如果确认了 IDA 里的函数名、参数理解或旧注释有误，不能只在对话和仓库文档里纠偏，必须同步回写 IDA：
+    - 重命名函数
+    - 修正或补充参数/局部语义
+    - 新增或修正关键注释
+  - 原因：
+    - 否则后续会话仍会持续被旧的 `sub_*`、错误参数名和过时注释干扰
+  - 这条规则已写入：
+    - [pal4-cs-csb-research/SKILL.md](C:/Users/Administrator.DESKTOP-ESMOQ28/.codex/skills/pal4-cs-csb-research/SKILL.md)
+  - 本轮已实际回写到 IDA 的代表项：
+    - `0x64EEB0`
+      - 已重命名为 `EffectSystem_LoadSceneEvfRecords`
+    - `0x64E460`
+      - 已补 EVF 单条 record loader 与 post-clump 误差说明
+    - `0x59A5C0`
+      - 已补 `.gob buffer5 -> this[94]/this[95] -> script entry name` 注释
+    - `0x5A4490 / 0x5A5580`
+      - 已补 `this[94]/this[95]` 的脚本入口消费说明
+    - `0x5FFBC0 / 0x5FF680`
+      - 已补 `Atomic_Register4` 节点布局与 `hard_block_flag / proximity_trigger_flag / entered_state / callback` 语义说明
+- 2026-04-03：`.gob buffer5` 已从“高概率脚本回调名”升级成“有直接 consumer 的脚本入口名”
+  - `Object_ProcessContextAndInitialize (0x59A5C0)` 会把它写入对象 `this+0x178`，即 `this[94] / this[95]`
+  - `scriptExecuteAndHandleErrorsExtended2 (0x5A4490)` 与 `scriptExecuteAndProcessGameEventsExtended (0x5A5580)` 都会把它拼进 `[funcXXXX]` 样式入口，再直接调用 `CS_CreateScriptInterpreter(...)`
+  - 因而当前 `.gob` 抽取结果中的 `callback_name` 已可在语义上收敛成：
+    - `script_entry_name`
+  - 同时，截至当前还没有发现它在非空时承担“secondary binding” 的直接 consumer
+- 2026-04-03：`Atomic_Register4` 节点布局已进一步压实到逐槽位证据
+  - `Clump_SetProperties(adapter, clump, mode, flag5, flag6, callback)` 最终会生成：
+    - `node[2]=atomic`
+    - `node[3]=mode`
+    - `node[4]=entered_state`
+    - `node[5]=hard_block_flag`
+    - `node[6]=proximity_trigger_flag`
+    - `node[7]=callback`
+  - `Collision_CheckAllObjects3 (0x5FF680)` 已直接坐实：
+    - `node[3]` 用于线段检测模式
+    - `node[5]` 控制 `GameWorld_ProcessCollision_2(...)` 的硬阻挡分支
+    - `node[6]` 控制 enter/leave 近距监视分支
+    - `node[4]` 是 inside 状态位
+- 2026-04-03：`.evf` 的 `0x50` 属性块尾 8 个 dword 又补了一次专门的负向证据核实
+  - 在当前已验证的 `.evf` loader / geometry 主链里：
+    - `EffectSystem_GenerateGeometry / 2 / 3` 仍只直接读取 `+0x00/+0x04/+0x08`
+    - `EffectSystem_ReadFromStream / CopyBufferRange / FillBufferRange / sub_64E9B0` 都只做整块 `0x50` 读写/拷贝
+  - 当前唯一能直接钉住的尾字段写入仍然只是：
+    - `+0x40 = 0`
+    - `+0x44 = 0`
+    - `+0x4C = 0`
+    - 来源：
+      - `EffectSystem_ResetProperties (0x64BC10)`
+      - `EffectSystem_ClearProperties (0x64BC30)`
+  - 因而这组尾字段当前仍应保守维持：
+    - `reserved_or_bookkeeping tail`
+    - 而不是继续硬命名为具体业务字段
+- 2026-04-06：`.evf` post-clump 的“`reported_length - 0x20`”现象又被压成了更具体的 byte-level 事实
+  - 当前跨 `Q01 / M01 / M03 / M07 / Q06 / M14` 样本稳定看到：
+    - 顶层可见 child 顺序：
+      - `0x01 / 0x0E / 0x1A / 0x14`
+    - `0x14` 下面可见 child 顺序：
+      - `0x01 / 0x03`
+    - 最后那个 `0x03` 的可见 payload 里稳定只剩一串 plugin header：
+      - `0x2101 / 0x2102 / 0x2103 / 0x2104 / 0x0003`
+  - 尺寸上当前稳定成立：
+    - 顶层 `0x10`
+      - `reported_length - visible_payload_length = 0x2C`
+    - 末级 `0x14`
+      - `reported_total = 0x90`
+      - `visible_total = 0x70`
+      - 差值 `0x20`
+    - 末级 `0x03`
+      - `reported_total = 0x68`
+      - `visible_total = 0x48`
+      - 差值 `0x20`
+  - 这说明目前最硬的事实是：
+    - 末级 atomic-extension `0x03` 稳定被截短 `0x20`
+    - 顶层 `0x10` 相比真实下一条 record 还额外多出 `0x0C`
+  - 已把这些原始结构事实直接暴露到：
+    - `tools/extract_scene_asset_links.py`
+    - `Q01.scene_links.json`
+  - 同时继续保留旧字段：
+    - `post_clump_reported_overrun = 0x20`
+    - 以兼容现有 smoke 和调用方
+- 2026-04-03：`tools/extract_scene_asset_links.py` 已从单纯 ASCII 摘要升级为“局部按真实二进制前缀解析”
+  - `.evf` 对命名 `ev_*` record 现已直接导出：
+    - `type0 / field1 / string1 / field2 / field3`
+    - `scene_name_1 / scene_name_2`
+    - `script_function / property_count`
+    - 第一块 `0x50` 属性记录的 `center / extent / max / min`
+  - `.gob` 现已直接导出：
+    - `type_id`
+    - `instance_token`
+    - `resource_key`
+    - `variant_key`
+    - `callback_name`
+    - `vec3_a / vec3_b`
+    - `tail_u32`
+  - `.cam` 也已收紧到已知缓存键白名单，不再把脏 ASCII 碎片混进结果
+- 2026-04-03：`.evf` 的 `0x50` 属性块又补上一条关键 IDA 证据链
+  - `EffectSystem_GenerateGeometry / 2 / 3` 与 `EffectSystem_CheckIntersection` 都直接把每条 `0x50` 记录的前 `3` 个 `float` 当作点坐标
+  - 这使得“前 3 个 float = 几何点坐标”从高概率推断升级成高置信事实
+  - 同时 `EffectSystem_ResetProperties` 会把 `dword[3..5]` 设为 `3.0`，与 `Q01` 当前样本中的稳定 `extent=(3,3,3)` 完全吻合
+- 2026-04-03：`Q01.evf` 的 `13` 条 record 已全部切出，不再只停留在 7 条 `ev_*`
+  - 目前完整顺序为：
+    - `ev_Q01_Q01_1`
+    - `ev_Q01_Q01_5`
+    - `ev_Q01_Q01_4`
+    - `ev_Q01_Q01_7`
+    - `ev_Q01_Q01_8`
+    - `ev_Q01_Q01_6`
+    - `wall01`
+    - `camWall`
+    - `camWall02`
+    - `ev_Q01_Q01_12`
+    - `wall02`
+    - `wall03`
+    - `wall04`
+  - `field1` 当前也已在 `Q01` 上形成稳定分类：
+    - `1 -> script_event`
+    - `0 -> wall_or_volume`
+    - `4 -> camera_wall`
+- 2026-04-03：`.evf` 解析又从“校验式扫描”进一步收紧到“头部 `count` + 线性跳下一条 record”
+  - 关键依据不是拍脑袋，而是跨样本稳定成立的 post-record clump 规律：
+    - `next_record_start = clump_header_offset + reported_length - 0x20`
+  - 当前已用外部样本复核：
+    - `M01\\1\\1.evf`
+    - `M03\\1\\1.evf`
+    - `M07\\4\\4.evf`
+  - 这些样本都稳定出现：
+    - `post_clump_reported_overrun = 32`
+- 2026-04-03：全局 `.evf` 记录类型又补了一类
+  - `M03\\1\\1.evf` 中一批 `leaping_area*` record 已验证为：
+    - `type0 = 1`
+    - `field1 = 2`
+    - `func = ""`
+  - 这说明 `.evf` 的第一字符串本质上是“record/volume 名”，而不是仅限 `ev_*`
+  - 也说明 `field1` 在全游戏范围内还存在 `2` 这类非脚本子类型
+- 2026-04-03：`.evf` 的 `type0` 与几何构建器映射也已坐实
+  - `0 -> EffectSystem_GenerateGeometry`
+  - `1 -> EffectSystem_GenerateGeometry2`
+  - `2 -> EffectSystem_GenerateGeometry3`
+  - 当前工具输出里已直接暴露为 `geometry_builder`
+- 2026-04-03：`type0 = 0` 的尾部 `u32[0..1]` 也已直接落到几何语义
+  - `tail_u32[0] -> double_sided`
+  - `tail_u32[1] -> closed_loop`
+  - 依据是 `EffectSystem_GenerateGeometry(this, tail0, tail1)` 的实际三角面生成控制流
+  - 当前样本里常见：
+    - `(1,0) -> 双面不开环`
+    - `(1,1) -> 双面闭环`
+- 2026-04-03：又补了一轮全局 `type0/field1` 组合扫描（119 个样本 / 444 条 record）
+  - 当前已经能稳定看到这些高频组合：
+    - `(0,1)` 普通脚本事件体
+    - `(0,0)` `wall*`
+    - `(0,4)` 一类 `camWall*`
+    - `(1,1)` `invalidArea* / cameraChange*`
+    - `(1,2)` `jump* / leaping_area*`
+    - `(1,3)` `ignwall*`
+    - `(1,4)` 另一类 `camWall*`
+    - `(2,5)` `ctrl* / wineIsAll / A/B/...` 这类特殊脚本控制区
+- 2026-04-03：`.evf` 头字段里的 `string1 / field2 / field3` 也已补过全局统计
+  - 当前对 `282` 个 `.evf` / `1410` 条 record 的统计结果是：
+    - `string1 = ""`
+    - `field2 = 0`
+    - `field3 = 0`
+  - 因此这三项当前可保守视作稳定保留位，而不是积极参与业务分支的字段
+- 2026-04-03：`field1` 的 handler 注册表也已补到“可用”
+  - `0 -> off_849340` 被动体积/墙体 handler
+  - `1 -> scriptExecuteAndHandleErrorsExtended3` 普通脚本触发 handler
+  - `2 -> ActorControl_SetProperty_32_To_0/1`，对应 `jump / leaping_area`
+  - `3 -> MovementAdapter_SetFlag_16_To_1/0`，对应 `ignwall`
+  - `4 -> 0x5A92F0 / off_849318`，即 `passive_camera_region_handler`
+  - `5 -> scriptExecuteAndHandleErrorsExtended4`，对应特殊脚本控制区
+- 2026-04-03：`.gob` 头部 type id 与对象类别的对应关系开始收口
+  - 以 `Q01/GameObjs.gob` 为样本，当前已较高置信对上：
+    - `type 0 -> soGOBNormal`
+    - `type 3 -> soGOBSound`
+    - `type 5 -> soGOBLocalFloat`
+    - `type 6 -> soGOBAction`
+    - `type 7 -> soGOBGetItem`
+    - `type 8 -> soGOBEffect`
+  - 同时已由 `Game_RegisterGameObjects (0x5B705B)` 直接坐实这些 id 会选到哪条 `Create_Object_*` factory，不再只是按 `Q01` 分布去猜
+- 2026-04-03：`.gob` 尾部 4 个 `u32` 又补上了一层真实语义
+  - `Object_ProcessContextAndInitialize (0x59A5C0)` 会把它们读到：
+    - `this[97]`
+    - `this[98]`
+    - `this[99]`
+    - `this[103]`
+  - 其中 `tail_u32[0]` 已由虚函数 `+156 -> Object_SetProperty_97_AndHandleDialog (0x59A8A0)` 直接坐实：
+    - 它对应对象初始可见/激活状态位
+    - `0` 时会触发 dialog/effect 清理链
+  - `tail_u32[2]` 现在也已由：
+    - `Object_CheckProperties_99_102 (0x59A880)`
+    - `handle_player_interaction (0x425430)`
+    收敛成“主交互许可位”
+  - `tail_u32[3]` 已由：
+    - `Object_GetProperty_103 (0x59A9A0)`
+    - `Object_ProcessAndCheckConditions (0x59A7C0)`
+    - 声音对象的距离门限逻辑（`0x5A6110` 一带）
+    收敛成按 `float` 存储的距离阈值
+  - `tail_u32[1]` 已确定服务于：
+    - `Object_ProcessMovementAndAdapter_* -> Clump_SetProperties -> Atomic_Register4`
+    这条 clump/atomic 适配链
+  - 2026-04-03 晚些时候又继续追到：
+    - `Atomic_Register4 -> Collision_CheckAllObjects3`
+    这使 `tail_u32[1]` 可进一步收敛成：
+    - `per-atomic collision mode`
+  - 同时也解释了为什么：
+    - `item*` 这类对象常见 `tail_atomic_mode = 1`
+    - 而大量 `effect* / sound* / static object` 常见 `0`
+  - 同时 `GameManager_GetPropertyByIndex3 / SetPropertyByIndex3` 已显示：
+    - `this[98..103]` 是对象自己的 6 槽属性银行
+    - 因而 `.gob` 的 `tail_u32[1] / [2] / [3]` 已可收敛为：
+      - property bank `index 0`
+      - property bank `index 1`
+      - property bank `index 5`
+- 2026-04-03：`PalMovementAdapter` 的 4-list 架构也已补清
+  - `sub0` 下当前可对上：
+    - `list +8 <- Atomic_Register <- Clump_LoadAndSetup`
+    - `list +20 <- Atomic_Register2 <- Clump_LoadAndSetup2 <- Collision_CheckAllObjects`
+    - `list +32 <- Atomic_Register3 <- Clump_LoadAndSetup3 <- Collision_CheckAllObjects2`
+    - `list +44 <- Atomic_Register4 <- Clump_SetProperties <- Collision_CheckAllObjects3`
+  - 同时 `Atomic_Register/2/3` 都会写固定默认节点：
+    - `mode=1 / flag5=1 / flag6=0 / callback=0`
+  - 这使 `Atomic_Register4` 的“自定义 per-atomic collision/trigger node”角色进一步坐实
+- 2026-04-03：`Atomic_Register4` 节点里的 `callback` 也已继续补证
+  - `Collision_CheckAllObjects3` 会在：
+    - 进入命中/近距区时调用 `node[7]->slot1`
+    - 退出区时调用 `node[7]->slot3`
+  - 同时维护：
+    - `node[4]` 作为 inside/entered 状态位
+  - 代表样本里，`item` 对象内部的 callback 子对象会在 enter/leave 时走两条不同的对象状态/动画/集合管理逻辑
+  - 因此当前可把 `node[7]` 收敛成：
+    - `enter/leave state transition handler`
+  - 同时也已确认：
+    - `.gob` 静态对象常规路径基本都是 `callback = 0`
+    - 这条机制主要服务于 NPC / runtime item / script object 等运行时对象
+- 2026-04-03：`Atomic_Register4` 的 `flag5 / flag6` 现已可进一步收敛命名
+  - `flag5 -> hard_block_flag`
+    - 直接决定是否启用 `GameWorld_ProcessCollision_2(...)` 这条硬阻挡型 atomic collision test
+  - `flag6 -> proximity_trigger_flag`
+    - 直接决定是否启用 `Collision_CheckAllObjects3` 里的进入/离开状态监视
+- 2026-04-03：`.gob` 前缀字段也又收紧了一层
+  - `buffer3 -> clump_stem`
+    - 已由实际文件系统直接对上 `.dff` 主文件 stem
+  - `buffer4 -> variant_or_texture_stem`
+    - 已由实际文件系统对上 `.png/.dds` 这类变体/贴图 stem
+  - 当前仍待继续压实的前缀字段，只主要剩：
+    - `buffer1` 在纯编号对象上的最严格命名
+    - `buffer5` 是否除了脚本回调外还承担二级绑定语义
 - 2026-03-25：`probe` / `csb` 结构解析已从超大 header-only 形式整理为 `src/include/pal4/csb_format.h` + `src/src/csb_format.cpp`，后续可在不触碰执行器主线的前提下继续对齐 `csb.cpp`
 - 2026-03-25：当前基线回归命令为 `.\build_gcc.ps1` + `.\tests\validate_all_csb.ps1`
 - 2026-03-25：下一步优先项是继续把 `csbTypeInfoRead` 与 VM 长度表的剩余命名/语义按 IDA 证据补齐，并保持 37 个 `csb` 结构校验全绿
@@ -694,3 +977,958 @@
     - [Q02_triplet_4018_4021_4022](/I:/PAL4/projects/pal4_script_parser/.test_tmp/real_compile_bisect/Q02_triplet_4018_4021_4022)
     - [Q02_triplet_4020_4021_4022](/I:/PAL4/projects/pal4_script_parser/.test_tmp/real_compile_bisect/Q02_triplet_4020_4021_4022)
   - 而“四个一起失败”的线索在当前版本上不再稳定，应暂时降级为历史线索，不能继续当作主 blocker
+- 2026-03-30：在清空 `.test_tmp` 后，已用当前代码重新生成全部 `37` 份 [pal4-structured](/I:/PAL4/projects/pal4_script_parser/.test_tmp/all_decompiled/pal4-structured) 候选，并重新跑了一轮全量真实回编验证
+  - 分块结果目录：
+    - [chunk01](/I:/PAL4/projects/pal4_script_parser/.test_tmp/real_compile_batch/all_structured_attempt1_chunks/chunk01)
+    - [chunk02](/I:/PAL4/projects/pal4_script_parser/.test_tmp/real_compile_batch/all_structured_attempt1_chunks/chunk02)
+    - [chunk03](/I:/PAL4/projects/pal4_script_parser/.test_tmp/real_compile_batch/all_structured_attempt1_chunks/chunk03)
+    - [chunk04](/I:/PAL4/projects/pal4_script_parser/.test_tmp/real_compile_batch/all_structured_attempt1_chunks/chunk04)
+    - [chunk05](/I:/PAL4/projects/pal4_script_parser/.test_tmp/real_compile_batch/all_structured_attempt1_chunks/chunk05)
+    - [chunk06](/I:/PAL4/projects/pal4_script_parser/.test_tmp/real_compile_batch/all_structured_attempt1_chunks/chunk06)
+    - [chunk07](/I:/PAL4/projects/pal4_script_parser/.test_tmp/real_compile_batch/all_structured_attempt1_chunks/chunk07)
+    - [chunk08](/I:/PAL4/projects/pal4_script_parser/.test_tmp/real_compile_batch/all_structured_attempt1_chunks/chunk08)
+  - 汇总：
+    - [all_structured_attempt1_summary.json](/I:/PAL4/projects/pal4_script_parser/.test_tmp/real_compile_batch/all_structured_attempt1_summary.json)
+    - [all_structured_attempt1_summary.md](/I:/PAL4/projects/pal4_script_parser/.test_tmp/real_compile_batch/all_structured_attempt1_summary.md)
+  - 当前总览：
+    - `files = 37`
+    - `success = 14`
+    - `failed = 23`
+  - 当前通过：
+    - `M03 / M04 / M05 / M06 / M11 / M12 / M15 / M17 / Q07 / Q08 / Q11 / Q12 / Q13 / script`
+  - 当前失败：
+    - `M01 / M02 / M07 / M08 / M09 / M10 / M13 / M14 / M16 / M18 / M19 / M20 / Music / Q01 / Q02 / Q03 / Q04 / Q05 / Q06 / Q09 / Q10 / Q14 / worldMap`
+- 2026-03-30：用户补充“游戏脚本源需要 GBK 编码，否则进游戏时中文乱码”，因此已新增 GBK staging 工具 [prepare_real_compile_sources.py](/I:/PAL4/projects/pal4_script_parser/tools/prepare_real_compile_sources.py)
+  - 作用：
+    - 把 `*.structured.cs` 这类生成产物按原始模块名重命名为 `M01.cs / Q01.cs / ...`
+    - 统一转成 `GBK` 编码，供真实 `launch.exe` 编译链使用
+  - 对应 smoke：
+    - [smoke_prepare_real_compile_sources.ps1](/I:/PAL4/projects/pal4_script_parser/tests/smoke_prepare_real_compile_sources.ps1)
+- 2026-03-30：基于“原始模块名 + GBK”的 source set，已重新跑完一轮更可信的全量真实回编验证
+  - 源集：
+    - [all_structured_attempt1_sources_gbk](/I:/PAL4/projects/pal4_script_parser/.test_tmp/real_compile_batch/all_structured_attempt1_sources_gbk)
+  - 分块结果：
+    - [all_structured_attempt1_gbk_chunks](/I:/PAL4/projects/pal4_script_parser/.test_tmp/real_compile_batch/all_structured_attempt1_gbk_chunks)
+  - 汇总：
+    - [all_structured_attempt1_gbk_summary.json](/I:/PAL4/projects/pal4_script_parser/.test_tmp/real_compile_batch/all_structured_attempt1_gbk_summary.json)
+    - [all_structured_attempt1_gbk_summary.md](/I:/PAL4/projects/pal4_script_parser/.test_tmp/real_compile_batch/all_structured_attempt1_gbk_summary.md)
+  - 当前总览：
+    - `files = 37`
+    - `success = 8`
+    - `failed = 29`
+  - 当前通过：
+    - `M11 / M15 / Music / Q01 / Q08 / Q12 / script / worldMap`
+  - 当前失败：
+    - `M01 / M02 / M03 / M04 / M05 / M06 / M07 / M08 / M09 / M10 / M12 / M13 / M14 / M16 / M17 / M18 / M19 / M20 / Q02 / Q03 / Q04 / Q05 / Q06 / Q07 / Q09 / Q10 / Q11 / Q13 / Q14`
+- 2026-03-30：`Q01` 在“当前 staging 无 helper 改写”的情况下已确认不是稳定回归，而是 compile-back 非确定性
+  - 当前 staging 源：
+    - [q01_helper_stage_v2/SUMMARY.json](/I:/PAL4/projects/pal4_script_parser/.test_tmp/real_compile_batch/q01_helper_stage_v2/SUMMARY.json)
+    - 其中 `Q01` 的 `resolved_thresholds` 全是禁用值，`helper_split_functions = {}`
+  - 5 次采样结果：
+    - [q01_helper_stage_v2_attempt5/summary.json](/I:/PAL4/projects/pal4_script_parser/.test_tmp/real_compile_batch/q01_helper_stage_v2_attempt5/summary.json)
+    - `compile_success_count = 2`
+    - `compile_failure_count = 3`
+    - `compile_unstable = true`
+  - 所以当前对 `Q01` 的判断应为：
+    - 不是 staging 规则带来的稳定回归
+    - 而是原始真实编译链在这份脚本上存在明显非确定性
+- 2026-03-30：已正式从 `M01` 切到 `M02`
+  - 第一轮：
+    - [M02_round1_gbk/verify/summary.json](/I:/PAL4/projects/pal4_script_parser/.test_tmp/real_compile_bisect/M02_round1_gbk/verify/summary.json)
+    - `M02_first_half` 通过
+    - `M02_second_half` 失败
+  - 第二轮：
+    - [M02_round2_gbk/verify/summary.json](/I:/PAL4/projects/pal4_script_parser/.test_tmp/real_compile_bisect/M02_round2_gbk/verify/summary.json)
+    - `func1002 + func1003` 这一半失败
+    - `func1004 + func9001` 这一半失败
+  - 单函数验证：
+    - `func1002` 通过
+    - `func1004` 通过
+    - `func9001` 通过
+    - [M02_single_func1003_gbk/verify/summary.json](/I:/PAL4/projects/pal4_script_parser/.test_tmp/real_compile_bisect/M02_single_func1003_gbk/verify/summary.json) 失败
+  - 当前主 blocker 已明确锁到：
+    - `M02 / func1003`
+- 2026-03-30：`M02 / func1003` 已继续拆到分支级
+  - 关键最小样本：
+    - [M02_func1003_cleanbranches_run/summary.json](/I:/PAL4/projects/pal4_script_parser/.test_tmp/real_compile_bisect/M02_func1003_cleanbranches_run/summary.json)
+  - 当前结论：
+    - 只保留前半传送分支的**干净合法版本**可以通过
+    - 只保留后半选择框分支的**干净合法版本**也可以通过
+    - 这说明 `func1003` 的问题不是某个单独分支体坏掉
+    - 更像是“两个大分支放在同一个函数里”的 compile-back 形态问题
+  - 这条线已经很像另一种可落地修复方向：
+    - 把大型 `if/else` 的 then/else 体拆成 helper 函数
+  - 这组 GBK 结果应视为当前更可信的 compile-back 基线；上一轮直接拿 `*.structured.cs` 文件名去跑、且未做 GBK staging 的统计不再作为主结论
+- 2026-03-30：按“`M01/Q01` 尾缀最小优先”的顺序，已开始进入 `M01` 真回编 bisect
+  - 当前源码：
+    - [M01.cs](/I:/PAL4/projects/pal4_script_parser/.test_tmp/real_compile_batch/all_structured_attempt1_sources_gbk/M01.cs)
+  - 第一轮函数级 bisect：
+    - [M01_round1_gbk/metadata.json](/I:/PAL4/projects/pal4_script_parser/.test_tmp/real_compile_bisect/M01_round1_gbk/metadata.json)
+    - [M01_round1_gbk/verify/summary.json](/I:/PAL4/projects/pal4_script_parser/.test_tmp/real_compile_bisect/M01_round1_gbk/verify/summary.json)
+  - 当前结论：
+    - `M01_first_half` 启动后超时，说明这半边可能把脚本系统卡住
+    - `M01_second_half` 真实执行阶段 SEH
+    - 也就是说 `M01` 至少同时存在两类问题簇，不是单点坏函数
+- 2026-03-30：`M01` 已继续推进到第三/四轮 bisect
+  - 第二轮：
+    - [M01_round2a_gbk/verify/summary.json](/I:/PAL4/projects/pal4_script_parser/.test_tmp/real_compile_bisect/M01_round2a_gbk/verify/summary.json)
+    - [M01_round2b_gbk/verify/summary.json](/I:/PAL4/projects/pal4_script_parser/.test_tmp/real_compile_bisect/M01_round2b_gbk/verify/summary.json)
+  - 当前新结论：
+    - `M01_second_half` 继续二分后，两半都可以通过
+    - 因此当前真正的 blocker 已从整文件收敛到 `M01_first_half`
+  - 第三/四轮：
+    - [M01_round3a_gbk/verify/summary.json](/I:/PAL4/projects/pal4_script_parser/.test_tmp/real_compile_bisect/M01_round3a_gbk/verify/summary.json)
+    - [M01_round3b_gbk/verify/summary.json](/I:/PAL4/projects/pal4_script_parser/.test_tmp/real_compile_bisect/M01_round3b_gbk/verify/summary.json)
+    - [M01_round4a_gbk/verify/summary.json](/I:/PAL4/projects/pal4_script_parser/.test_tmp/real_compile_bisect/M01_round4a_gbk/verify/summary.json)
+    - [M01_round4b_gbk/verify/summary.json](/I:/PAL4/projects/pal4_script_parser/.test_tmp/real_compile_bisect/M01_round4b_gbk/verify/summary.json)
+  - 当前最小失败簇已进一步收敛为两段：
+    - `M01_first_half_first_half_second_half`
+      - 再往下切时，两半都能通过，说明这里更像不稳定/组合问题，先记为待复核簇
+    - `M01_first_half_second_half_first_half_first_half`
+      - 当前稳定失败，优先级更高
+  - 对应地，当前 `M01` 最值得继续打的下一刀，是直接围绕 `M01_first_half_second_half_first_half_first_half` 里的函数组继续缩
+- 2026-03-30：`M01_first_half_second_half_first_half_first_half` 已进一步收敛到 `func2003 / func2004` 组合
+  - [M01_pair_2003_2004_gbk/verify/summary.json](/I:/PAL4/projects/pal4_script_parser/.test_tmp/real_compile_bisect/M01_pair_2003_2004_gbk/verify/summary.json) 当前仍失败
+  - 但单独验证：
+    - [M01_single_2003_gbk/verify/summary.json](/I:/PAL4/projects/pal4_script_parser/.test_tmp/real_compile_bisect/M01_single_2003_gbk/verify/summary.json) 通过
+    - [M01_single_2004_gbk/verify/summary.json](/I:/PAL4/projects/pal4_script_parser/.test_tmp/real_compile_bisect/M01_single_2004_gbk/verify/summary.json) 通过
+  - 说明这是一组明确的“组合触发”而非单函数坏点
+- 2026-03-30：对 `func2003 / func2004` 做了字符串相关对照试验
+  - 去掉两者所有 `giTalk(...)` 行：
+    - [M01_pair_2003_2004_notalk_run/summary.json](/I:/PAL4/projects/pal4_script_parser/.test_tmp/real_compile_bisect/M01_pair_2003_2004_notalk_run/summary.json)
+    - 结果：通过
+  - 仅把 `giTalk` 文本改成空串，保留调用：
+    - [M01_pair_2003_2004_blanktalk_run/summary.json](/I:/PAL4/projects/pal4_script_parser/.test_tmp/real_compile_bisect/M01_pair_2003_2004_blanktalk_run/summary.json)
+    - 结果：通过
+  - 把 `giTalk` 文本拆成字符串拼接：
+    - [M01_pair_2003_2004_splittext_run/summary.json](/I:/PAL4/projects/pal4_script_parser/.test_tmp/real_compile_bisect/M01_pair_2003_2004_splittext_run/summary.json)
+    - 结果：仍失败
+  - 只去掉 `func2003` 的 `giTalk(...)` 行：
+    - [M01_pair_partial_notalk_run/summary.json](/I:/PAL4/projects/pal4_script_parser/.test_tmp/real_compile_bisect/M01_pair_partial_notalk_run/summary.json)
+    - 结果：通过
+  - 当前结论：
+    - `func2003 + func2004` 这组的 compile-back 失败与 `func2003` 中的 `giTalk` 文本内容强相关
+    - 不是注释问题
+    - 也不是简单的字符串拆段就能解决
+- 2026-03-30：继续深挖 `func2003 / func2004` 的对白相关问题
+  - `func2003` 里共有 4 条 `giTalk`
+  - 单条去掉任意一条都不够；但双条组合里已有两组可让整体翻绿：
+    - [drop_talks_1_4.cs](/I:/PAL4/projects/pal4_script_parser/.test_tmp/real_compile_bisect/M01_pair_2003_2004_drop_two_talks/drop_talks_1_4.cs)
+    - [drop_talks_3_4.cs](/I:/PAL4/projects/pal4_script_parser/.test_tmp/real_compile_bisect/M01_pair_2003_2004_drop_two_talks/drop_talks_3_4.cs)
+  - 进一步对 `func2004` 的 123 条 `giTalk` 按前后半切分：
+    - [M01_pair_2003_2004_func2004_talk_halves_run/summary.json](/I:/PAL4/projects/pal4_script_parser/.test_tmp/real_compile_bisect/M01_pair_2003_2004_func2004_talk_halves_run/summary.json)
+    - 当前结论：
+      - 去掉 `func2004` 后半段对白后可通过
+      - 去掉前半段对白仍失败
+    - 这说明主要风险集中在 `func2004` 后半段对白区
+  - 更重要的新发现：
+    - 把 `func2004` 后半段对白密集区整体抽成 helper 函数后，`func2003 + func2004` 可通过
+    - 结果见 [M01_pair_2003_2004_splithelper_run/summary.json](/I:/PAL4/projects/pal4_script_parser/.test_tmp/real_compile_bisect/M01_pair_2003_2004_splithelper_run/summary.json)
+  - 这意味着这条线已经出现一条可落地的 compile-back 修复方向：
+    - 对对白/字符串高度密集的大函数做 helper 分裂，而不是删文本
+- 2026-03-30：`M01_first_half_first_half_second_half` 的另一条组合问题已进一步收敛到 `func2001 / func2002`
+  - [M01_pair_2001_2002_gbk/verify/summary.json](/I:/PAL4/projects/pal4_script_parser/.test_tmp/real_compile_bisect/M01_pair_2001_2002_gbk/verify/summary.json) 失败
+  - 单独验证：
+    - [M01_single_2001_gbk/verify/summary.json](/I:/PAL4/projects/pal4_script_parser/.test_tmp/real_compile_bisect/M01_single_2001_gbk/verify/summary.json) 通过
+    - [M01_single_2002_gbk/verify/summary.json](/I:/PAL4/projects/pal4_script_parser/.test_tmp/real_compile_bisect/M01_single_2002_gbk/verify/summary.json) 通过
+  - 交换函数顺序：
+    - [M01_pair_2001_2002_swapped_run/summary.json](/I:/PAL4/projects/pal4_script_parser/.test_tmp/real_compile_bisect/M01_pair_2001_2002_swapped_run/summary.json) 仍失败
+  - 去掉两者所有字符串字面量：
+    - [M01_pair_2001_2002_blankstrings_run/summary.json](/I:/PAL4/projects/pal4_script_parser/.test_tmp/real_compile_bisect/M01_pair_2001_2002_blankstrings_run/summary.json) 仍失败
+  - 当前结论：
+    - `func2001 + func2002` 这组不是简单的对白文本问题
+    - 更像是更深的控制流 / 指令组合 / 其它 API 组合触发
+  - 继续试验结果补充：
+    - 去注释仍失败：[M01_pair_2001_2002_nocomments_run/summary.json](/I:/PAL4/projects/pal4_script_parser/.test_tmp/real_compile_bisect/M01_pair_2001_2002_nocomments_run/summary.json)
+    - 字符串全清空仍失败：[M01_pair_2001_2002_blankstrings_run/summary.json](/I:/PAL4/projects/pal4_script_parser/.test_tmp/real_compile_bisect/M01_pair_2001_2002_blankstrings_run/summary.json)
+    - 仅对 `func2002` 做 helper 切分仍失败：[M01_pair_2002_splithelper_only_run/summary.json](/I:/PAL4/projects/pal4_script_parser/.test_tmp/real_compile_bisect/M01_pair_2002_splithelper_only_run/summary.json)
+    - 只去掉 `func2002` 的 `giTalk(...)` 行即可通过：
+      - [M01_pair_2001_2002_partial_notalk_run/summary.json](/I:/PAL4/projects/pal4_script_parser/.test_tmp/real_compile_bisect/M01_pair_2001_2002_partial_notalk_run/summary.json)
+    - 只去掉 `func2001` 的 `giTalk(...)` 仍失败
+    - 进一步验证表明：
+      - 仅把 `func2002` 的 `giTalk` 文本清空仍失败：
+        - [M01_pair_2002_blanktalk_only_run/summary.json](/I:/PAL4/projects/pal4_script_parser/.test_tmp/real_compile_bisect/M01_pair_2002_blanktalk_only_run/summary.json)
+      - 把 `func2002` 的全部 `giTalk` 提到单一 helper 后可通过：
+        - [M01_pair_2002_alltalks_one_helper_run/summary.json](/I:/PAL4/projects/pal4_script_parser/.test_tmp/real_compile_bisect/M01_pair_2002_alltalks_one_helper_run/summary.json)
+    - 这说明 `func2001 + func2002` 这条线并不是“文本内容问题”，而更像：
+      - `func2002` 中大量 `giTalk` 直接混在主函数控制流里会触发 compile-back 失败
+      - 但把这些 `giTalk` 整体外提到一个 `dialogs` helper 后，组合可通过
+  - 因此当前优先级判断仍然成立：
+    - `func2003 + func2004` 线已经形成“后半对白密集区拆 helper”规则
+    - `func2001 + func2002` 线已经形成“中等规模 `giTalk` 全部外提单一 dialogs helper”规则
+- 2026-03-30：compile-back staging 规则已进一步细化到 [prepare_real_compile_sources.py](/I:/PAL4/projects/pal4_script_parser/tools/prepare_real_compile_sources.py)
+  - 当前策略：
+    - 中等密度 `giTalk` 函数：全部 `giTalk` 外提到单一 `dialogs` helper
+    - 极高密度 `giTalk` 函数：按大段继续拆 helper
+  - 对 `M01` 的当前 staging 版本：
+    - [m01_helper_staged_v5/SUMMARY.json](/I:/PAL4/projects/pal4_script_parser/.test_tmp/real_compile_batch/m01_helper_staged_v5/SUMMARY.json)
+    - 已确认：
+      - `func2002` 被外提为 `func2002_dialogs`
+      - `func2004` 仍按多段 helper 拆分
+  - 对应真实回编结果：
+    - [m01_helper_staged_v5_run/summary.json](/I:/PAL4/projects/pal4_script_parser/.test_tmp/real_compile_batch/m01_helper_staged_v5_run/summary.json)
+    - `M01.cs` 已真实回编通过
+- 2026-03-30：已定位并修复“原始真实编译链经常不稳定”的主要工具链问题
+  - 关键新结论：
+    - 单发 `compile-cs-module` / `compile-cs-entry` 以及“session 启动后立刻发第一条真实编译请求”都存在明显时序脆弱性
+    - 仅 `probe` 成功还不代表脚本编译链已经 ready
+    - 真正有效的稳定化方案是：
+      - 先走 session 启动 `probe`
+      - 再做短暂 settle
+      - 再在同一 session 内用最小 smoke 脚本连续跑两轮 warmup compile
+      - 之后才开始目标脚本的真实编译
+  - 已落地到工具链：
+    - [real_compile_common.py](/I:/PAL4/projects/pal4_script_parser/tools/real_compile_common.py)
+      - 抽出 bridge 公共常量与请求/响应工具，避免 `real_compile_verify.py` 与 `real_compile_session.py` 之间继续互相缠绕
+    - [real_compile_session.py](/I:/PAL4/projects/pal4_script_parser/tools/real_compile_session.py)
+      - session 请求/响应文件改成带 token 的独立文件，降低旧进程/旧文件串扰风险
+      - 启动阶段默认加入 `startup_settle_ms = 1000`
+      - 启动阶段默认执行 `2` 轮 smoke warmup compile
+    - [real_compile_verify.py](/I:/PAL4/projects/pal4_script_parser/tools/real_compile_verify.py)
+      - `probe / compile-cs-entry / compile-cs-module / diagnose-cs-module` 统一默认走稳定 session 路径
+      - 仅 `--keep-process` 时保留旧的直连 host 行为
+    - [build_real_compile_bridge.ps1](/I:/PAL4/projects/pal4_script_parser/tools/build_real_compile_bridge.ps1)
+      - `obj` 改写到输出目录下的 `obj/`，不再把 `.obj` 丢到仓库根目录
+    - 新增稳定 smoke 源：
+      - [real_compile_smoke.cs](/I:/PAL4/projects/pal4_script_parser/spec/real_compile_smoke.cs)
+  - 自包含 smoke 也已一起补齐：
+    - [ensure_real_compile_bridge.ps1](/I:/PAL4/projects/pal4_script_parser/tests/ensure_real_compile_bridge.ps1)
+      - 仅在 bridge 二进制缺失或源码更新时重建，避免测试间重复重编译造成锁文件
+    - [smoke_real_compile_bridge_probe.ps1](/I:/PAL4/projects/pal4_script_parser/tests/smoke_real_compile_bridge_probe.ps1)
+    - [smoke_real_compile_bridge_compile_module.ps1](/I:/PAL4/projects/pal4_script_parser/tests/smoke_real_compile_bridge_compile_module.ps1)
+    - [smoke_real_compile_bridge_compile_entry.ps1](/I:/PAL4/projects/pal4_script_parser/tests/smoke_real_compile_bridge_compile_entry.ps1)
+    - [smoke_real_compile_batch_verify.ps1](/I:/PAL4/projects/pal4_script_parser/tests/smoke_real_compile_batch_verify.ps1)
+    - [smoke_real_compile_restart_on_failure.ps1](/I:/PAL4/projects/pal4_script_parser/tests/smoke_real_compile_restart_on_failure.ps1)
+  - 当前验证结果：
+    - [m01_helper_staged_v5_attempt5_after_fix/summary.json](/I:/PAL4/projects/pal4_script_parser/.test_tmp/real_compile_batch/m01_helper_staged_v5_attempt5_after_fix/summary.json)
+      - `compile_success_count = 5`
+      - `compile_failure_count = 0`
+      - `compile_unstable = false`
+    - [q01_helper_stage_v2_attempt5_after_fix_v2/summary.json](/I:/PAL4/projects/pal4_script_parser/.test_tmp/real_compile_batch/q01_helper_stage_v2_attempt5_after_fix_v2/summary.json)
+      - `compile_success_count = 5`
+      - `compile_failure_count = 0`
+      - `compile_unstable = false`
+  - 这说明当前“原始程序编译老不稳定”的主问题，已经从“工具链本身随机超时 / 首次请求随机 SEH”收敛并显著修复
+- 2026-03-30：已继续回到脚本本体调试，并确认 `M02` 的当前主 blocker 已被一条通用 rewrite 规则修掉
+  - 先验证了当前稳定真值：
+    - [repro_m02_single_attempt3_stable/summary.json](/I:/PAL4/projects/pal4_script_parser/.test_tmp/real_compile_batch/repro_m02_single_attempt3_stable/summary.json)
+    - `M02.cs` 单独真实回编 `3/3` 稳定失败
+    - 当前失败形态稳定为：
+      - `execute_module_ok = true`
+      - `execute_module_result = -1`
+      - `function_count_module_name = -1`
+  - 重新对 `func1003` 做了可信 branch study：
+    - [M02_func1003_branch_study_v2/verify/summary.json](/I:/PAL4/projects/pal4_script_parser/.test_tmp/real_compile_bisect/M02_func1003_branch_study_v2/verify/summary.json)
+    - 当前更可信的结论是：
+      - `else-only` 版本 `3/3` 通过
+      - `if-only` 版本 `3/3` 失败
+      - 单纯把 then/else 抽成 helper 仍失败
+    - 所以 `func1003` 当前真正危险的不是“双大分支共存”，而是 `if` 分支条件本身
+  - 新的最小验证：
+    - [M02_func1003_condition_rewrite_v1/verify/summary.json](/I:/PAL4/projects/pal4_script_parser/.test_tmp/real_compile_bisect/M02_func1003_condition_rewrite_v1/verify/summary.json)
+    - 把：
+      - `!(bool(ucmp(global_mvar, 160400)))`
+    - 显式改写成：
+      - `global_mvar == 160400`
+    - 后，`func1003` 相关最小样本已 `3/3` 稳定通过
+  - 已正式落地到 staging 工具：
+    - [prepare_real_compile_sources.py](/I:/PAL4/projects/pal4_script_parser/tools/prepare_real_compile_sources.py)
+      - 新增 `bool(ucmp(...)) -> !=`
+      - 新增 `!(bool(ucmp(...))) -> ==`
+      - 并把 rewrite 计数写入 `SUMMARY.json`
+    - smoke 已补：
+      - [smoke_prepare_real_compile_sources.ps1](/I:/PAL4/projects/pal4_script_parser/tests/smoke_prepare_real_compile_sources.ps1)
+  - 正式回编结果：
+    - [m02_after_ucmp_rewrite_sources/SUMMARY.json](/I:/PAL4/projects/pal4_script_parser/.test_tmp/real_compile_batch/m02_after_ucmp_rewrite_sources/SUMMARY.json)
+    - [m02_after_ucmp_rewrite_verify/summary.json](/I:/PAL4/projects/pal4_script_parser/.test_tmp/real_compile_batch/m02_after_ucmp_rewrite_verify/summary.json)
+    - 当前 `M02.cs` 已 `3/3` 稳定通过
+- 2026-03-30：用户进一步明确“脚本语言不应显式支持 `bool(...)` 转换，应尽量使用隐式布尔语义”，这条约束现已正式落地
+  - 已新增共享条件规范化模块：
+    - [script_condition_rewrites.py](/I:/PAL4/projects/pal4_script_parser/tools/script_condition_rewrites.py)
+  - 当前已覆盖并验证的 rewrite：
+    - `!(bool(cmp/ucmp/icmp/pcmp/fcmp(lhs, rhs))) -> lhs == rhs`
+    - `bool(cmp/ucmp/icmp/pcmp/fcmp(lhs, rhs)) -> lhs != rhs`
+    - `!(cmp(bool(expr), bool(1))) -> expr`
+    - `bool(expr) == bool(1) -> expr`
+    - `bool(expr) != bool(1) -> !expr`
+    - `expr == bool(1) -> expr`
+    - `expr != bool(1) -> !expr`
+  - 这层 rewrite 目前同时接到两边：
+    - [decompile_csb.py](/I:/PAL4/projects/pal4_script_parser/tools/decompile_csb.py)
+      - structured 输出本身不再尽量吐显式 `bool(...)`
+    - [prepare_real_compile_sources.py](/I:/PAL4/projects/pal4_script_parser/tools/prepare_real_compile_sources.py)
+      - compile-back staging 继续复用同一套条件 rewrite
+  - 代表性 smoke：
+    - [smoke_bool_condition_rewrites.ps1](/I:/PAL4/projects/pal4_script_parser/tests/smoke_bool_condition_rewrites.ps1)
+      - 已确认：
+        - `M02` 不再输出 `bool(ucmp(...))`
+        - `Q03` 不再输出 `cmp(bool(...), bool(1))` / `bool(giCheckPackProperty(...)) == bool(1)`
+        - `Q09` 已回正为 `if (!giCheckPackProperty(3255, 1))`
+  - 对 `M02` 的正式回编结果也已再次复核：
+    - [m02_after_bool_policy_verify/summary.json](/I:/PAL4/projects/pal4_script_parser/.test_tmp/real_compile_batch/m02_after_bool_policy_verify/summary.json)
+    - `M02.cs` 在新布尔策略下仍 `3/3` 稳定通过
+- 2026-03-30：当前“全量混跑”结果仍不能直接当作脚本真值，需要降级为辅助手段
+  - 最新一轮全量混跑：
+    - [all_structured_attempt2_gbk_stable/summary.json](/I:/PAL4/projects/pal4_script_parser/.test_tmp/real_compile_batch/all_structured_attempt2_gbk_stable/summary.json)
+  - 但新的复核表明：
+    - [repro_m01_single_after_baseline/summary.json](/I:/PAL4/projects/pal4_script_parser/.test_tmp/real_compile_batch/repro_m01_single_after_baseline/summary.json)
+      - `M01.cs` 单独可通过
+    - [repro_q01_single_after_baseline/summary.json](/I:/PAL4/projects/pal4_script_parser/.test_tmp/real_compile_batch/repro_q01_single_after_baseline/summary.json)
+      - `Q01.cs` 单独可通过
+    - [repro_music_q01_pair_after_baseline/summary.json](/I:/PAL4/projects/pal4_script_parser/.test_tmp/real_compile_batch/repro_music_q01_pair_after_baseline/summary.json)
+      - 但 `Music -> Q01` 两份混跑时会一起失败
+  - 因此当前批处理判断应改为：
+    - “全量混跑”主要用于发现潜在线索
+    - “单脚本独立真回编”才是是否已修复的主判据
+- 2026-03-30：`M03` 已作为 `M02` 之后的下一份脚本进入新的 bisect
+  - 第一轮：
+    - [M03_round1_after_m02_fix/metadata.json](/I:/PAL4/projects/pal4_script_parser/.test_tmp/real_compile_bisect/M03_round1_after_m02_fix/metadata.json)
+    - [M03_round1_after_m02_fix/verify/summary.json](/I:/PAL4/projects/pal4_script_parser/.test_tmp/real_compile_bisect/M03_round1_after_m02_fix/verify/summary.json)
+  - 当前结论：
+    - `M03_first_half` 当前表现为超时簇
+    - `M03_second_half` 当前表现为执行阶段 SEH
+    - 两半都还没翻绿，因此 `M03` 仍需继续二分
+- 2026-03-30：已按用户要求重新批量生成全部 structured 脚本，并改成 `M01/Q01, M02/Q02, ...` 顺序逐份独立真回编
+  - 本轮新增工具：
+    - [real_compile_ordered_verify.py](/I:/PAL4/projects/pal4_script_parser/tools/real_compile_ordered_verify.py)
+      - 支持 `paired-mq` 顺序
+      - 每份脚本独立启动一轮真实回编验证，避免跨模块污染
+    - smoke：
+      - [smoke_real_compile_ordered_verify.ps1](/I:/PAL4/projects/pal4_script_parser/tests/smoke_real_compile_ordered_verify.ps1)
+  - 本轮重生成目录：
+    - [pal4-structured](/I:/PAL4/projects/pal4_script_parser/.test_tmp/all_decompiled/pal4-structured)
+    - [all_structured_attempt3_sources_gbk_ordered](/I:/PAL4/projects/pal4_script_parser/.test_tmp/real_compile_batch/all_structured_attempt3_sources_gbk_ordered)
+  - 顺序真回编结果：
+    - [all_structured_attempt3_paired_mq/summary.json](/I:/PAL4/projects/pal4_script_parser/.test_tmp/real_compile_ordered/all_structured_attempt3_paired_mq/summary.json)
+    - [all_structured_attempt3_paired_mq/SUMMARY.md](/I:/PAL4/projects/pal4_script_parser/.test_tmp/real_compile_ordered/all_structured_attempt3_paired_mq/SUMMARY.md)
+  - 当前总览：
+    - `files = 37`
+    - `success = 27`
+    - `failed = 10`
+  - 当前通过：
+    - `M01 / Q01 / M02 / Q02 / M03 / M04 / M05 / Q05 / Q07 / Q08 / Q09 / Q10 / M11 / Q11 / M12 / Q12 / Q13 / M14 / Q14 / M15 / M16 / M17 / M18 / M20 / Music / script / worldMap`
+  - 当前失败：
+    - `Q03 / Q04 / M06 / Q06 / M07 / M08 / M09 / M10 / M13 / M19`
+  - 当前顺序上的最前失败点：
+    - `Q03`
+      - 失败形态：`execute_module_result = -1`
+      - `function_count_module_name = -1`
+      - 说明更像“编译后未正确注册 / 模块整体被判失败”的稳定失败
+  - 重要补充：
+    - 这轮结果是“按指定顺序逐份独立真回编”的结果，可信度高于此前整目录混跑
+- 2026-03-30：`Q03` 已继续沿最新生成器输出推进，当前已确认两类新的正式修复方向
+  - 正式生成器已补：
+    - [script_condition_rewrites.py](/I:/PAL4/projects/pal4_script_parser/tools/script_condition_rewrites.py)
+      - 新增 `!(ucmp/cmp/icmp/pcmp/fcmp(...)) -> ==`
+    - [decompile_csb.py](/I:/PAL4/projects/pal4_script_parser/tools/decompile_csb.py)
+      - 浮点/双精度字面量已改成非科学计数法输出
+  - 当前针对 `Q03` 的已验证修复线索：
+    - `Q03_Q03S_init`
+      - 把 `!(ucmp(global_mvar, 31500))` 显式回正成 `global_mvar == 31500`
+      - 最小样本已 `3/3` 通过：
+        - [Q03_targeted_fixes_v1_verify/summary.json](/I:/PAL4/projects/pal4_script_parser/.test_tmp/real_compile_bisect/Q03_targeted_fixes_v1_verify/summary.json)
+    - `func1027 / func1029 / func1031`
+      - 共同坏点是 `-2e-06` 这种科学计数法浮点
+      - 改成普通小数字面量 `-0.000002` 后最小样本已 `3/3` 通过
+        - 同见 [Q03_targeted_fixes_v1_verify/summary.json](/I:/PAL4/projects/pal4_script_parser/.test_tmp/real_compile_bisect/Q03_targeted_fixes_v1_verify/summary.json)
+    - `Q03_XN03Y_init`
+      - 原版单独失败
+      - 只要去掉 `giArenaReadyRestore()` 或去掉 `func2006()` 分支调用之一，最小样本即可通过
+      - 当前更像是“简单 if/else + 调用组合”触发的 compile-back 问题，尚未正式落地
+  - 用上述正式修复重新生成后的 `Q03`：
+    - [q03_regen_after_fix/verify/summary.json](/I:/PAL4/projects/pal4_script_parser/.test_tmp/q03_regen_after_fix/verify/summary.json)
+    - 整体仍失败，但失败形态已从旧的 `result = -1` 主导，转成了以执行期 `SEH` 为主的新分布
+  - 在新生成器输出上重新 bisect 后：
+    - [Q03_round1_after_generator_fixes/verify/summary.json](/I:/PAL4/projects/pal4_script_parser/.test_tmp/real_compile_bisect/Q03_round1_after_generator_fixes/verify/summary.json)
+    - [Q03_round2a_after_generator_fixes/verify/summary.json](/I:/PAL4/projects/pal4_script_parser/.test_tmp/real_compile_bisect/Q03_round2a_after_generator_fixes/verify/summary.json)
+    - [Q03_round2b_after_generator_fixes/verify/summary.json](/I:/PAL4/projects/pal4_script_parser/.test_tmp/real_compile_bisect/Q03_round2b_after_generator_fixes/verify/summary.json)
+  - 当前新结论：
+    - `Q03_first_half_first_half` 已通过
+    - `Q03_second_half_first_half` 已通过（当前是 `execute_module` SEH，但 `direct_compile_fallback` 已成功，整体 `compile_success = true`）
+    - `Q03` 当前剩余主失败块已收敛为：
+      - `Q03_first_half_second_half`
+      - `Q03_second_half_second_half`
+- 2026-03-30：`Q03` 已继续推进并在当前生成器下正式翻绿
+  - 最新整文件复核：
+    - [q03_regen_after_fix/verify_attempt5/summary.json](/I:/PAL4/projects/pal4_script_parser/.test_tmp/q03_regen_after_fix/verify_attempt5/summary.json)
+    - 当前 `Q03.cs` 已 `5/5` 稳定通过
+  - 关键收敛线索：
+    - `Q03_first_half_second_half_first_half`
+      - 初次是失败样本，但复核见：
+        - [Q03_round3a_firsthalf_recheck5/summary.json](/I:/PAL4/projects/pal4_script_parser/.test_tmp/real_compile_bisect/Q03_round3a_firsthalf_recheck5/summary.json)
+      - 当前已 `5/5` 稳定通过，应降级为历史线索
+    - `Q03_second_half_second_half`
+      - 已在：
+        - [Q03_round3b_after_generator_fixes/verify/summary.json](/I:/PAL4/projects/pal4_script_parser/.test_tmp/real_compile_bisect/Q03_round3b_after_generator_fixes/verify/summary.json)
+      - 整块翻绿
+  - 因此当前顺序上的下一个真 blocker 已从 `Q03` 切换到：
+    - `Q04`
+- 2026-03-30：`Q04` 已用当前生成器重新生成并进入新的 bisect
+  - 最新整文件结果：
+    - [q04_regen_after_fix/verify/summary.json](/I:/PAL4/projects/pal4_script_parser/.test_tmp/q04_regen_after_fix/verify/summary.json)
+    - 当前 `Q04.cs` 单独真实回编 `3/3` 稳定失败
+    - 失败形态稳定为：
+      - `execute_module_result = -1`
+      - `function_count_module_name = -1`
+  - 第一轮：
+    - [Q04_round1_after_generator_fixes/verify/summary.json](/I:/PAL4/projects/pal4_script_parser/.test_tmp/real_compile_bisect/Q04_round1_after_generator_fixes/verify/summary.json)
+    - 两半都失败
+  - 第二轮：
+    - [Q04_round2a_after_generator_fixes/verify/summary.json](/I:/PAL4/projects/pal4_script_parser/.test_tmp/real_compile_bisect/Q04_round2a_after_generator_fixes/verify/summary.json)
+    - [Q04_round2b_after_generator_fixes/verify/summary.json](/I:/PAL4/projects/pal4_script_parser/.test_tmp/real_compile_bisect/Q04_round2b_after_generator_fixes/verify/summary.json)
+  - 当前结论：
+    - `Q04_second_half_second_half` 已通过
+    - 当前剩余主失败块已收敛为：
+      - `Q04_first_half_first_half`
+      - `Q04_first_half_second_half`
+      - `Q04_second_half_first_half`
+  - 2026-03-31 补充：继续沿 `Q04` 做函数级 bisect 后，已确认两类更细粒度结论
+    - 已确认“单独保留该函数也会失败”的函数：
+      - `Q04_Q04C_init`
+      - `func1003`
+    - 证据：
+      - [Q04_round6a1_single_keep/Q04_Q04C_init/verify/summary.json](/I:/PAL4/projects/pal4_script_parser/.test_tmp/real_compile_bisect/Q04_round6a1_single_keep/Q04_Q04C_init/verify/summary.json)
+      - [Q04_round6a2_single_keep/func1003/verify/summary.json](/I:/PAL4/projects/pal4_script_parser/.test_tmp/real_compile_bisect/Q04_round6a2_single_keep/func1003/verify/summary.json)
+    - 已排除的同批候选：
+      - `Q04_Q04CY_init`
+      - `Q04_Q04HY_init`
+      - `Q04_CN05C_init`
+      - `Q04_CN07_init`
+      - `Q04_CN11_init`
+      - `Q04_HN01_init`
+      - `Q04_CN03_init`
+      - `Q04_CN22_init`
+      - `LL_001`
+      - `func1001`
+      - `func1002`
+      - `func1004`
+    - 另有两个尚未缩到单函数的失败函数簇：
+      - `Q04_first_half_second_half`
+        - 已分成两半且都失败：
+          - `func1048..func1076`
+          - `func1077..func2005`
+        - 结果见：
+          - [Q04_first_half_second_half_func_bisect/verify/summary.json](/I:/PAL4/projects/pal4_script_parser/.test_tmp/real_compile_bisect/Q04_first_half_second_half_func_bisect/verify/summary.json)
+      - `Q04_second_half_first_half`
+        - 先分成两半后，前半失败、后半通过
+        - 失败半再继续细分后，两半都失败：
+          - `func2006..func3005`
+          - `func3006..func4012`
+        - 结果见：
+          - [Q04_second_half_first_half_func_bisect/verify/summary.json](/I:/PAL4/projects/pal4_script_parser/.test_tmp/real_compile_bisect/Q04_second_half_first_half_func_bisect/verify/summary.json)
+          - [Q04_second_half_first_half_first_half_func_bisect/verify_retry/summary.json](/I:/PAL4/projects/pal4_script_parser/.test_tmp/real_compile_bisect/Q04_second_half_first_half_first_half_func_bisect/verify_retry/summary.json)
+    - 当前判断：
+      - `Q04` 已不是“整文件不合法”层面的问题
+      - 至少已经确认有 `Q04_Q04C_init`、`func1003` 两个独立触发点
+      - 另外还存在至少两个以上尚未拆完的失败函数簇
+- 2026-03-31：针对 `Q04` 中的 `global_imm_1` 做了最小对照实验，结论已更清楚
+  - 目标：
+    - 判断 `global_imm_1` 是否只是“未声明变量名导致失败”，还是它代表的整段条件结构本身就不对
+  - `func1003` 最小样本结论：
+    - 直接去掉 `global_imm_1` 条件项，仅保留 `if (npc_a != 2)` 后，真实回编通过
+      - [summary.json](/I:/PAL4/projects/pal4_script_parser/.test_tmp/real_compile_experiments/q04_func1003_global_imm_probe/verify/summary.json)
+      - 对应通过样本：`Q04_func1003_noglobalimm.cs`
+    - 若保留同样的条件结构，但把 `global_imm_1` 换成局部变量：
+      - `int global_imm_1 = 0; if (!global_imm_1 || npc_a != 2)` 仍失败
+      - `int q04_flag = 0; if (!q04_flag || npc_a != 2)` 仍失败
+    - 因此当前高置信结论是：
+      - 问题不只是“名字叫 `global_imm_1`”
+      - 也不只是“未声明变量”
+      - 更像是这类额外 flag 条件项本身就不是正确恢复结果
+      - 对 `func1003` 而言，`global_imm_1` 这项应被消去或还原成别的直接条件，而不应原样留在源码里
+  - `Q04_Q04C_init` 最小样本结论：
+    - 把最前面的 `global_imm_1` 相关条件改成不依赖该伪变量后，样本仍失败
+      - [summary.json](/I:/PAL4/projects/pal4_script_parser/.test_tmp/real_compile_experiments/q04_q04c_global_imm_probe/verify/summary.json)
+    - 说明 `Q04_Q04C_init` 不止一个问题，`global_imm_1` 只是其中一个可疑点，不是唯一元凶
+- 2026-03-30：已为 `.tested` 目录补了一条“编辑器友好”的 `gi*` 头文件生成链
+  - 新增：
+    - [generate_gi_header.py](/I:/PAL4/projects/pal4_script_parser/tools/generate_gi_header.py)
+    - [smoke_generate_gi_header.ps1](/I:/PAL4/projects/pal4_script_parser/tests/smoke_generate_gi_header.ps1)
+  - 生成依据：
+    - [native_api_signatures.json](/I:/PAL4/projects/pal4_script_parser/spec/native_api_signatures.json)
+    - [native_api_semantics.json](/I:/PAL4/projects/pal4_script_parser/spec/native_api_semantics.json)
+  - 产物：
+- [pal4_script_api.h](/I:/PAL4/projects/pal4_script_parser/.tested/pal4_script_api.h)
+  - 当前目标不是让 PAL4 原编译器 `#include` 它，而是给编辑器/索引器提供完整的 `gi*` 声明与注释参考
+- 2026-03-31：用户已补充一轮“手动进游戏装载”实测，结果优先级应高于当前 bridge 单轮结果
+  - 用户手动进入游戏确认可正常读取的脚本：
+    - `Q01 Q02 Q03 Q06 Q07 Q08 Q09 Q10 Q11 Q13 Q14`
+    - `M01 M02 M03 M04 M05 M06 M09 M10 M11 M12 M13 M14 M15 M16 M17 M19 M20`
+  - 用户手动进入游戏确认失败，且表现为“找不到脚本文件”的脚本：
+    - `Q04`
+    - `M07`
+    - `M08`
+    - `worldMap`
+  - 用户还补充了一个“能否加载”之外的行为异常：
+    - `Music`
+    - 当前现象是“音乐不播放”
+    - 这更像“脚本能被读取，但语义恢复不对 / 行为不等价”，不应与“找不到脚本文件”归为同一类
+  - 这说明当前 bridge 有一批明确的假阴性，不应再把下列脚本当成“脚本本身失败”处理：
+    - `M01`
+    - `M02`
+    - `M05`
+    - `M14`
+    - `Q01`
+    - `Q03`
+    - `Q07`
+    - `Q11`
+  - 因此当前按“能否进游戏读取”口径，已知真 blocker 应先收敛为：
+    - `Q04`
+    - `M07`
+    - `M08`
+    - `worldMap`
+  - 另有一个独立的“行为语义待修复”脚本：
+    - `Music`
+  - 其余未手动覆盖的脚本，仍保持“未知/待复核”状态，不仅凭 bridge 单轮结果下结论
+- 2026-03-31：用户后续又补充了最新手动实测，`Q04` 与 `M07` 均已能在游戏内正常通过
+  - 这条结论优先级高于当前 bridge / real-compile 结果
+  - 因此：
+    - `Q04` 不再应视为当前“找不到脚本文件”类 blocker
+    - `M07` 不再应视为当前“找不到脚本文件”类 blocker
+  - 当前按“手动进游戏读取”口径，已知仍需优先关注的加载类问题收敛为：
+    - `M08`
+    - `worldMap`
+  - 另外仍保留一个独立的行为语义问题：
+    - `Music`：音乐不播放
+  - 当前口径：
+    - `Q04 / M07` 的 bridge 失败结果应降级为“桥接链路或回编器误报线索”
+    - 不应再据此认定脚本本身不可用
+- 2026-03-31：已对 `M08 / func7003` 的 `giCameraCtrlYPR(0.0, /* float */, 0.0, true)` 做通用值流修复
+  - IDA 证据：
+    - `giCameraGetPitch` 已在 IDA 中确认为：
+      - `float __cdecl giCameraGetPitch()`
+      - 地址：`0x45B840`
+    - `giCameraCtrlYPR` 已在 IDA 中确认为：
+      - `void __cdecl giCameraCtrlYPR(float yaw, float pitch, float roll, bool flag)`
+      - 地址：`0x45B160`
+    - 这说明 `func7003` 缺失的第 2 个参数确实是 `float` 俯仰角表达式，不是签名层误判
+  - 全量模式扫描结果：
+    - 当前所有 `.csb` 里，`0x54` 只出现 3 种模式：
+      - `LOAD_LOCAL -> 0x54 -> DOUBLE_MUL -> DOUBLE_ADD -> 0x51`
+      - `LOAD_LOCAL -> 0x54 -> PUSH_U32_PAIR -> DOUBLE_SUB -> 0x51`
+      - `LOAD_LOCAL -> 0x54 -> PUSH_U32_PAIR -> DOUBLE_CMP -> JUMP_IF_NEG_SKIP`
+    - 代表样本分别落在：
+      - `M10 / func7002`
+      - `M08 / func7003`
+      - `M10 / func7002`
+    - 因此这次不是对 `M08` 单点硬编码，而是对 `0x54` 参与的浮点/双精度值流做统一补齐
+  - 代码修改：
+    - [decompile_csb.py](/I:/PAL4/projects/pal4_script_parser/tools/decompile_csb.py)
+      - `format_symbolic_value(..., "float")` 现在会接受已恢复的算术表达式文本
+      - 新增：
+        - `make_symbolic_unary_expr(...)`
+        - `make_symbolic_binary_expr(...)`
+        - `coerce_symbolic_value_to_floatish(...)`
+        - `coerce_expr_to_floatish(...)`
+      - `SymbolicValue` 与表达式重建现在都支持：
+        - `0x45..0x4C` 的双精度一元/二元算术
+        - `0x4E` 的双精度比较
+        - `0x54` 的“把原始 `u32` 位模式提升为 float 文本”这条转换
+      - `0x51/0x52/0x53` 仍按保守传递处理；`0x54` 不再误当成简单直通
+  - 当前结果：
+    - `M08 / func7003` 现在可输出：
+      - `giCameraCtrlYPR(0.0, (camera_pitch - 7.0), 0.0, true);`
+    - `M10 / func7002` 不再退回到 `1065353216` 这类原始浮点位模式常量
+  - 回归：
+    - [smoke_m08_structured.ps1](/I:/PAL4/projects/pal4_script_parser/tests/smoke_m08_structured.ps1)
+      - 现已锁定 `func7003` 不能再留 `/* float */`
+    - [smoke_fp_value_flow.ps1](/I:/PAL4/projects/pal4_script_parser/tests/smoke_fp_value_flow.ps1)
+      - 新增
+      - 同时锁定 `M08 / func7003` 与 `M10 / func7002`
+- 2026-03-31：已补一条通用的“嵌套 if/else 压平为 else if 链”后处理，不再只从 `worldMap` 角度思考
+  - 目标：
+    - 解决一类普遍可读性问题：
+      - `if (A) { if (B) { ... } else { ... } } else { ... }`
+      - 且 `B => A`
+    - 这类结构在结构化输出里会形成很深的右飘嵌套，尤其在 `worldMap` 这类规则表函数里最明显
+  - 实现位置：
+    - [decompile_csb.py](/I:/PAL4/projects/pal4_script_parser/tools/decompile_csb.py)
+      - 新增一层基于已渲染 body lines 的块解析/重渲染：
+        - `RenderedRawStmt`
+        - `RenderedIfStmt`
+        - `parse_rendered_block(...)`
+        - `flatten_rendered_if_stmt(...)`
+        - `flatten_implied_if_else_lines(...)`
+      - 使用现有 `simplify_condition_under_path(...)` 做蕴含判断
+      - 仅在“then 分支只有一个内层 if/else，且内层条件蕴含外层条件”时才压平
+  - 这条规则是通用规则，不绑定 `worldMap`
+    - 当前统计里，类似 `global_mvar < X || global_mvar >= Y` 的嵌套链在 `worldMap` 最多，但 `M09 / Q14 / Q06 / M01 / M12 / M14 / Q07` 也有同类形态
+  - 当前效果：
+    - `worldMap` 头部已从深层嵌套改成可连续阅读的 `else if` 链
+    - 例如现在会输出：
+      - `else if (global_mvar < 70500 || global_mvar >= 160200) { ... }`
+      - `else if (global_mvar < 70500 || global_mvar >= 140100) { ... }`
+  - 回归：
+    - [smoke_worldmap_structured.ps1](/I:/PAL4/projects/pal4_script_parser/tests/smoke_worldmap_structured.ps1)
+      - 新增
+      - 锁定 `worldMap` 里至少出现一条 `else if (...)`
+      - 同时保留 `giWorldMapSetState(...)`
+    - [smoke_pal4_structured.ps1](/I:/PAL4/projects/pal4_script_parser/tests/smoke_pal4_structured.ps1)
+      - 已重新通过
+- 2026-04-01：已修复 `worldMap` 在 `else if` 链渲染中的一个语法 bug
+  - 现象：
+    - 在上一轮“公共前缀外提”后，生成器会把语句错误地插到 `}` 和 `else if` 之间
+    - 代表位置是 `worldMap` 的 143/144 行附近
+  - 根因：
+    - `render_rendered_else_if_stmt(...)` 里也尝试做公共前缀外提
+    - 这会把外提语句渲染到 `else if` 之前，直接破坏脚本语法
+  - 修复：
+    - [decompile_csb.py](/I:/PAL4/projects/pal4_script_parser/tools/decompile_csb.py)
+      - 已移除 `render_rendered_else_if_stmt(...)` 中的前缀外提逻辑
+      - 保留只在最外层 `render_rendered_stmt(...)` 上做公共前缀外提
+  - 新增校验：
+    - [smoke_worldmap_structured.ps1](/I:/PAL4/projects/pal4_script_parser/tests/smoke_worldmap_structured.ps1)
+      - 现在会检查：
+        - 每个 `else` / `else if` 前面的上一条非空行必须是 `}`
+      - 这样能直接防回归“在 `}` 和 `else if` 之间插代码”的问题
+- 2026-04-01：已继续修正 `worldMap` 顶层阶段链的可读语义问题
+  - 用户指出的症状是：
+    - 顶层曾输出成
+      - `if (global_mvar < 70500 || global_mvar >= 161100) { if (global_mvar >= 161100) { ... } }`
+    - 这虽然与旧嵌套 CFG 近似等价，但会强烈误导阅读者，以为 `<70500` 也会进入“终局分支”
+  - 根因：
+    - 之前的通用 `else if` 压平只做了“条件蕴含重排”
+    - 还没有把“外层 guard 的真分支其实是空路径”显式改写出来
+  - 当前修复：
+    - [decompile_csb.py](/I:/PAL4/projects/pal4_script_parser/tools/decompile_csb.py)
+      - 新增 `rewrite_guarded_noop_if(...)`
+      - 会把这类结构：
+        - `if (guard || cond) { if (cond) { ... } } else { ... }`
+      - 改写成更可读的：
+        - `if (!guard) { if (cond) { ... } else { ... } }`
+      - 在 `worldMap` 里具体表现为：
+        - 顶层现在变成 `if (global_mvar >= 70500) { ...阶段链... }`
+        - 明确表达 `<70500` 为“不执行任何世界地图状态变更”的空路径
+  - 当前结果：
+    - [worldMap_after_if_chain_flatten.structured.cs](/I:/PAL4/projects/pal4_script_parser/.test_tmp/worldMap_after_if_chain_flatten.structured.cs)
+      - 顶层已不再出现误导性的 `global_mvar < 70500 || global_mvar >= 161100`
+      - 当前改成：
+        - `if (global_mvar >= 70500) {`
+        - 其内再接 `>= 161100 / >= 160200 / >= 140100 / ...` 的阶段链
+  - 回归：
+    - [smoke_worldmap_structured.ps1](/I:/PAL4/projects/pal4_script_parser/tests/smoke_worldmap_structured.ps1)
+      - 已新增断言：
+        - 不再允许出现旧的误导性顶层 guard
+        - 必须出现 `if (global_mvar >= 70500)`
+- 2026-04-03：`.evf` / `.gob` 已推进到“格式语义级”结论，不再只是字符串抽取
+  - `.evf`
+    - `Q01.evf` 头 4 字节就是记录数：
+      - `0x0000000D`，即 `13` 条记录
+    - 第一条记录起始处可直接看到：
+      - 事件名：`ev_Q01_Q01_1`
+      - 场景名：`Q01`
+      - 再次出现的 `Q01`
+      - 目标脚本函数：`func1001`
+    - 其后接的是一段数值 payload，当前高概率属于事件体几何/范围数据
+    - 因此 `.evf` 可以高置信理解为：
+      - “事件体名 + 场景/区域标识 + 目标脚本函数 + 几何/参数 payload”的记录序列
+    - 当前直接证据：
+      - [Q01.scene_links.md](/I:/PAL4/projects/pal4_script_parser/.test_tmp/scene_asset_extract/Q01.scene_links.md)
+      - `.evf` 事件样例：
+        - `ev_Q01_Q01_1 -> func1001`
+        - `ev_Q01_Q01_6 -> func1004`
+        - `ev_Q01_Q01_12 -> func2013`
+    - 引擎侧相关证据：
+      - 事件体管理器单例名 `palEventVolumnMgr`
+      - 注册函数 `sub_64EA10 (0x64EA10)`
+      - `giEventVolumeVisible(string,bool)` wrapper 最终注册到 `Object_ToggleScript`
+  - `.gob`
+    - `GameObjs.gob` 头 4 字节是对象数：
+      - `0x00000030`，即 `48` 个对象记录
+    - 紧随其后是 `48` 个 `u32` 值组成的对象类型/工厂索引表
+      - 在 `Q01` 中前几项可直接读到：`0, 0, 8, 8, 8, ...`
+    - loader 逻辑已由 IDA 直接闭环：
+      - `DialogManager_LoadDialogsFromConfig_Extended_2 (0x5A77C0)`
+        - 先读对象数
+        - 再读 `count * 4` 的对象索引表
+        - 再逐条调用 `Object_ProcessContextAndInitialize(...)`
+    - `Object_ProcessContextAndInitialize (0x59A5C0)` 现已确认每条 `.gob` 记录至少包含：
+      - 4 个变长 buffer（经 `DataStream_ReadDataIntoBuffer` 读入）
+      - 两组 3-float 向量（`a1 + 43` 与 `a1 + 40`）
+      - 一个名称字符串（落到 `a1 + 94`）
+      - 若干整数字段（落到 `a1 + 97/98/99/103`）
+      - 一棵 XML/配置树（落到 `a1[112]`）
+    - `Object_ProcessConfigAndInitialize (0x59A360)` 会继续消费这棵 XML/配置树中的：
+      - `PAL4-GameObject-object-scale`
+      - `PAL4-GameObject-object-research-num`
+      - `PAL4-GameObject-object-auto-disappear`
+      - `PAL4-GameObject-object-store`
+      - `PAL4-GameObject-object-clip`
+      - `PAL4-GameObject-object-camera-collide`
+      - `PAL4-GameObject-object-marker`
+      - `PAL4-GameObject-object-validfor`
+      - `PAL4-GameObject-object-hide`
+      - `PAL4-GameObject-object-hint`
+    - 这说明 `.gob` 不是“单纯对象名/模型路径表”，而是：
+      - “对象类型索引 + 记录流 + XML配置 + 可选脚本函数/任务配置”的复合格式
+    - 当前从 `Q01` 里还能直接看到：
+      - 未命名对象块分别带 `func1012` / `func1013`
+      - 说明 `.gob` 内确实能直接挂对象相关脚本函数
+      - 同时还存在 `PAL4_GOMTask_*` / `PAL4_GameObject-machine-*` / `PAL4_GameObject-getItem-*` 等数据驱动行为字段
+  - 当前最稳的整体口径：
+    - `.evf` 负责“事件体 -> 脚本函数”的绑定
+    - `.gob` 负责“场景对象实例 -> 资源/配置/任务/对象脚本”的装配
+    - `.npc` / `.cam` 分别偏向 NPC 行为缓存与镜头本地缓存，并不承担主要脚本绑定职责
+- 2026-04-03：`.gob` 已进一步推进到“记录字段级”理解；`.evf` 已推进到“前半记录级”理解
+  - `.gob`
+    - 通过 `DataStream_ReadDataIntoBuffer (0x662B30)` 已确认：
+      - 该 helper 的格式就是：
+        - 先读 `u32 length`
+        - 再读 `length` 字节 payload
+        - 最后把 payload 末尾强制补 `0`
+    - 因此 `Object_ProcessContextAndInitialize (0x59A5C0)` 中连续 5 次读取可以直接对应到 `.gob` 记录布局：
+      1. buffer1
+      2. buffer2
+      3. buffer3
+      4. buffer4
+      5. vec3 A（12 bytes）
+      6. vec3 B（12 bytes）
+      7. buffer5
+      8. 4 个 `u32`
+      9. 若 `context_type == 1 or 2`，后接 XML/config tree
+    - 对 `Q01/GameObjs.gob` 第一条记录已能直接对齐出：
+      - 对象数头：`48`
+      - 第一条记录起始：`0xC4`
+      - `buffer1.len = 2`，内容是 `"1\\0"`
+      - `buffer2.len = 27`，内容是 `gamedata\\PALWorld\\Q01\\Q01\\0`
+      - `buffer3.len = 2`，内容是 `"A\\0"`
+      - `buffer4.len = 4`，内容是 `"t03\\0"`
+      - `vec3 A` 从 `0xF7` 开始：`(-2662.8845, -226.6401, 721.7838)`
+      - `vec3 B` 从 `0x103` 开始：`(1.8658, 316.0015, 354.4389)`
+      - `buffer5.len = 9`，内容是 `"func1012\\0"`
+    - 当前高置信推断：
+      - `.gob` 记录前半已经是“多段变长字符串/缓冲区 + 两组位置/尺寸向量 + 名称/脚本名字符串”
+      - `func1012` / `func1013` 这类字符串很可能就落在对象名/对象脚本字段里，而不是噪声
+  - `.evf`
+    - 目前还没找到明确的原始 `.evf` 文件 loader 字符串，但文件本身的前半记录已能稳定观察到：
+      - 文件头前两个 `u32` 都是记录数（`Q01.evf` 中都是 `13`）
+      - 第一条记录从 `0x8` 开始
+      - 事件名是固定 16-byte 区：
+        - `ev_Q01_Q01_1\\0...`
+      - 随后出现两组固定值：
+        - `0x00000100`
+        - `0x00000100`
+      - 再后是 3 段“长度前缀 + 字符串”：
+        - `len=4` -> `Q01\\0`
+        - `len=4` -> `Q01\\0`
+        - `len=9` -> `func1001\\0`
+      - 再往后进入一段数值 payload
+    - 第二条记录 `ev_Q01_Q01_5 -> func1006` 在同样相对位置重复了这套模式
+    - 因此当前高置信判断：
+      - `.evf` 每条记录至少可分成：
+        - 固定长事件名
+        - 一组固定标志/类型值
+        - 场景/区域字符串
+        - 再次场景/区域字符串
+        - 目标脚本函数名
+        - 数值 payload（高概率是事件体几何/范围/附加参数）
+  - 重要修正：
+    - `GameManager_ProcessEventConfig (0x4395E0)` / `Script_LoadAndProcessGameEvents (0x42D4E0)` 当前更像是“行为事件 XML/atomic 配置”处理链
+    - 它们使用的键名是：
+      - `behAIAtomic-classID`
+      - `behAIAtomic-proportion`
+      - `beh-vtm-waitMode`
+      - `beh-vtm-waitTime`
+      - `beh-vtm-expectTime`
+      - `beh-vtm-atomic`
+    - 这条链不能直接等同于 `.evf` 原始文件 loader；后续要单独继续追 `.evf` 的读入点
+- 2026-04-03：已找到 `.evf` 的原始文件 loader，并把第一条 record 按真实读法拆出了字段顺序
+  - `.evf` 原始 loader：
+    - `sub_64EEB0 (0x64EEB0)`
+    - 调用点：
+      - `InitializeGameWorldAndLoadScene (0x5193E0)` 中直接调用
+    - 关键行为：
+      - 动态拼出目标路径
+      - 显式附加字符串 `".evf"`
+      - `DataStream_CreateContext(2, 1, path)` 打开文件
+      - 读首个 `u32` 作为 record 数
+      - 每条记录分配 `0xAC` 字节对象，再交给 `EffectSystem_ReadFromStream (0x64E460)` 解析
+  - 当前对路径的高置信推断：
+    - 由 loader 的字符串拼接与调用点参数结合，`.evf` 路径模式应为：
+      - `<scene_root>\<scene_name>\<scene_name>.evf`
+    - 这与实盘文件：
+      - `datas\Q01\Q01.evf`
+      - 完全一致
+  - `.evf` 单条 record 的真实读法：
+    - `EffectSystem_ReadFromStream (0x64E460)` 明确按以下顺序读取：
+      1. `DataStream_ReadString(...)`
+      2. `u32`
+      3. `EffectSystem_ReadDataFromStream(...)`
+      4. `u32 property_count`
+      5. `property_count * 0x50` 字节的属性块
+      6. 结尾两个 `u32`
+      7. 可选 `RwClump` chunk
+    - `EffectSystem_ReadDataFromStream (0x64BC70)` 又进一步明确前半字段为：
+      - `u32`
+      - `string`
+      - `u32`
+      - `u32`
+      - `string`
+      - `string`
+      - `string`
+  - `Q01.evf` 第一条 record 现已按真实读法拆出：
+    - 文件头：
+      - `count = 13`
+    - 第一条 record 从 `0x0004` 开始
+    - 字段顺序：
+      1. `string` = `ev_Q01_Q01_1`
+      2. `u32` = `0`
+      3. `u32` = `1`
+      4. `string` = `""`（长度 `1`，只有终止零）
+      5. `u32` = `0`
+      6. `u32` = `0`
+      7. `string` = `Q01`
+      8. `string` = `Q01`
+      9. `string` = `func1001`
+      10. `u32 property_count = 8`
+      11. 后随 `8 * 0x50` 字节属性块
+      12. 再后是两个尾部 `u32`
+      13. 其后还有一段可变长 RenderWare chunk
+    - 第二条 `ev_Q01_Q01_5 -> func1006` 也已验证复用了同样布局
+  - 当前对这些字段的高置信语义：
+    - 第 1 个字符串：事件体名
+    - 最后一个字符串：回调脚本函数名
+    - 中间两次出现的 `Q01`：场景/区域标识
+    - `property_count * 0x50`：事件体的属性/几何相关子记录
+  - 还没完全钉死的部分：
+    - 前半 `u32/u32/empty-string/u32/u32` 五个字段的精确语义
+    - `0x50` 属性块每个字段的具体含义
+    - 结尾两个 `u32` 与可选 RenderWare chunk 的业务语义
+- 2026-04-03：已确认 `Music.csb` / `worldMap.csb` 的加载与调用链是专用路径，不应再把它们视为普通地图脚本
+  - 重要前提：
+    - 游戏目录里的：
+      - `I:\Games\PAL4_game\gamedata\editData\script\music.cs`
+      - `I:\Games\PAL4_game\gamedata\editData\script\worldMap.cs`
+    - 当前都已经是我们生成过的重建稿，不是可信“原始源码”
+    - 游戏目录里也没有对应的 `music.csb / worldMap.csb` 可直接对照
+    - 因此当前可信权威输入只有仓库里的：
+      - [Music.csb](/I:/PAL4/projects/pal4_script_parser/datas/Music.csb)
+      - [worldMap.csb](/I:/PAL4/projects/pal4_script_parser/datas/worldMap.csb)
+  - `Music.csb` 的专用调用链：
+    - IDA 证据函数：
+      - `SetBackgroundMusic` (`0x513F8E`)
+      - `RestoreNormalBackgroundMusic` (`0x51415D`)
+    - 关键结论：
+      - 引擎会把场景名转成大写后追加 `_MUSIC`
+      - 或在恢复普通 BGM 时追加 `_COMBAT_MUSIC`
+      - 然后专门加载 `music.csb` 并执行该函数
+      - 只有脚本内部成功写入目标音乐名后，外层才会继续 `music_LoadAndPlay(...)`
+    - 这说明：
+      - `Music.csb` 的函数命名必须精确匹配 `SCENENAME_MUSIC / SCENENAME_COMBAT_MUSIC`
+      - `Music` 的问题如果仍存在，更可能出在脚本逻辑或 `giBGMConfigSetMusic` 行为语义，而不是模块命名随意性
+  - `worldMap.csb` 的专用调用链：
+    - IDA 证据函数：
+      - `WorldMapUI_InitButtons` (`0x4845A3`)
+      - `WorldMapUI_HandleFlyAnimation` (`0x484CFC`)
+    - 关键结论：
+      - `WorldMapUI_InitButtons` 会专门加载 `worldMap.csb` 并执行 `init`
+      - 飞行落点完成后，会再次加载 `worldMap.csb` 并执行与目标地点同名的函数
+    - 这说明：
+      - `worldMap` 里的 `init / Q01 / Q02 / M02 ...` 这些入口名都是严格受 UI 调用链约束的
+      - `worldMap` 一旦重排错函数名或控制流，行为会比普通地图脚本更敏感
+  - 当前判断：
+    - `Music`：
+      - 当前 `structured` 与 `csb` 的低层控制流在简单分支方向上大体一致
+      - 若仍“音乐不播放”，更可能是专用调用链后的行为语义问题
+    - `worldMap`：
+      - 当前 `structured` 距离原始 `csb` 的规则表形态更远
+      - 问题主要还是结构化重排是否忠实，而不是入口命名
+- 2026-04-03：`Music` 的专用接口语义已进一步钉死
+  - IDA 证据函数：
+    - `Music_SetBuffer` (`0x5D57A0`)
+    - `InitializeBackgroundMusicPlayer` (`0x513C90`)
+    - `string_BufferManipulate` (`0x5148C0`)
+    - `music_LoadAndPlay` (`0x514400`)
+    - `GameArena_CompareString` (`0x5D57C0`)
+    - `GameArena_IsY` (`0x5D7CE0`)
+  - 关键结论：
+    - `giBGMConfigSetMusic(...)`
+      - 实际回调是 `Music_SetBuffer`
+      - 只会把目标音乐名写入背景音乐播放器缓冲
+      - 并不是“在脚本里直接播放音乐”
+    - `SetBackgroundMusic(...)`
+      - 只有当脚本执行后该缓冲非空时，才会继续 `music_LoadAndPlay(...)`
+      - 若脚本分支没有调用 `giBGMConfigSetMusic(...)`，则更接近“保持当前 BGM 不变”，而不是显式切到新音乐
+    - `giBGMConfigIsInArea(...)`
+      - 实际回调是 `GameArena_CompareString`
+      - 本质是把当前 arena 标识串和传入字符串做比较
+    - `giIsNightTime()`
+      - 实际回调是 `GameArena_IsY`
+      - 当前更准确的语义应理解为“当前 arena 标识是否为夜景标识 `Y`”
+  - 这意味着：
+    - 当前 `Music.csb` 里大量“某些分支不调用 `giBGMConfigSetMusic`”的写法未必是错
+    - 它们更可能是在依赖“沿用当前 BGM”这条专用调用链语义
+    - 因而若用户是“单场景隔离测试”，就更容易观察到“音乐不播放”，但这不必然说明 `Music.csb` 本身恢复错了
+  - 已同步更新：
+    - [native_api_semantics.json](/I:/PAL4/projects/pal4_script_parser/spec/native_api_semantics.json)
+      - `giBGMConfigSetMusic`
+      - `giBGMConfigIsInArea`
+      - `giIsNightTime`
+- 2026-04-07：已按“只补 `gi` 参数可读性、不补全局变量说明”的范围更新 `pal4_script_api.h`
+  - 更新点：
+    - [generate_gi_header.py](/I:/PAL4/projects/pal4_script_parser/tools/generate_gi_header.py)
+      - 现在会基于 `complete_native_semantics(...)` 使用补全后的参数说明，而不再只吃原始 `native_api_semantics.json`
+      - 新增基于参数说明的工具名生成，例如：
+        - `giTalk(string text, string voice_id)`
+        - `giSetObjectVisible(string object_name, bool visible)`
+        - `giArenaLoad(string module_name, string scene_name, string area_name, bool immediate)`
+        - `giCameraCtrlYPR(float yaw, float pitch, float roll, bool flag)`
+        - `giBGMConfigSetMusic(string music_name)`
+      - 同时会在头文件里保留每个 `gi` 的：
+        - `summary`
+        - `source`
+        - `confidence`
+        - `params` 注释
+  - 产物：
+- [pal4_script_api.h](/I:/PAL4/projects/pal4_script_parser/.tested/pal4_script_api.h)
+  - 当前头文件中代表性结果：
+    - `void giTalk(string text, string voice_id);`
+    - `void giSetObjectVisible(string object_name, bool visible);`
+    - `void giArenaLoad(string module_name, string scene_name, string area_name, bool immediate);`
+    - `void giCameraCtrlYPR(float yaw, float pitch, float roll, bool flag);`
+    - `void giFlashOutBlack(float duration, bool flag1, bool flag2);`
+    - `// source: signature+ida-callback:Music_SetBuffer+ida-callchain:SetBackgroundMusic; confidence: high`
+  - 回归：
+    - [smoke_generate_gi_header.ps1](/I:/PAL4/projects/pal4_script_parser/tests/smoke_generate_gi_header.ps1) 已通过
+- 2026-04-03：已新增“剧情节点浏览器”单文件 HTML 生成链，面向 `global_mvar` 变更点浏览
+  - 新增：
+    - [generate_story_node_browser.py](/I:/PAL4/projects/pal4_script_parser/tools/generate_story_node_browser.py)
+    - [template.html](/I:/PAL4/projects/pal4_script_parser/ui/story_node_browser/template.html)
+    - [styles.css](/I:/PAL4/projects/pal4_script_parser/ui/story_node_browser/styles.css)
+    - [app.js](/I:/PAL4/projects/pal4_script_parser/ui/story_node_browser/app.js)
+    - [smoke_generate_story_node_browser.ps1](/I:/PAL4/projects/pal4_script_parser/tests/smoke_generate_story_node_browser.ps1)
+  - 功能：
+    - 基于当前 `pal4-structured` 输出，扫描所有 `global_mvar = <code>;`
+    - 同时收集引用剧情码的条件语句
+    - 生成一个无需服务端的单文件 HTML，内嵌所有 JSON 数据
+    - 支持：
+      - 按剧情码 / 标签 / 模块检索
+      - 查看“哪些函数把 `global_mvar` 改成这个节点”
+      - 查看“哪些条件引用了这个节点”
+      - 展示赋值点的局部条件路径与源码片段
+  - 当前产物：
+    - [pal4_story_node_browser.html](/I:/PAL4/projects/pal4_script_parser/pal4_story_node_browser.html)
+  - 数据来源：
+    - 默认扫描：
+      - [pal4-structured](/I:/PAL4/projects/pal4_script_parser/.test_tmp/all_decompiled/pal4-structured)
+    - 标签来源：
+      - [Pal4db.json](/I:/PAL4/projects/pal4_script_parser/db/Pal4db.json)
+- 2026-04-03：剧情节点浏览器已补上“节点关系图”视图，仍保持单文件 HTML
+  - 更新：
+    - [template.html](/I:/PAL4/projects/pal4_script_parser/ui/story_node_browser/template.html)
+    - [styles.css](/I:/PAL4/projects/pal4_script_parser/ui/story_node_browser/styles.css)
+    - [app.js](/I:/PAL4/projects/pal4_script_parser/ui/story_node_browser/app.js)
+    - [generate_story_node_browser.py](/I:/PAL4/projects/pal4_script_parser/tools/generate_story_node_browser.py)
+    - [smoke_generate_story_node_browser.ps1](/I:/PAL4/projects/pal4_script_parser/tests/smoke_generate_story_node_browser.ps1)
+  - 现在浏览器除列表/表格外，还会显示：
+    - 当前节点居中
+    - 前置节点在左侧
+    - 后继节点在右侧
+    - 边粗细/标签按出现次数汇总
+    - 点击图上的节点可直接切换选中节点
+  - 数据层新增：
+    - 每个赋值点都会记录 `condition_codes`
+    - 浏览器生成器会预先汇总 `edges`
+    - 边含义是：
+      - 某剧情节点 `A` 出现在赋值到剧情节点 `B` 的条件路径中
+      - 则生成一条 `A -> B` 的关系边

@@ -8,7 +8,7 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
-from real_compile_verify import DEFAULT_GAME_EXE, REPO_ROOT
+from real_compile_common import DEFAULT_GAME_EXE, REPO_ROOT
 
 
 FUNCTION_HEADER_RE = re.compile(
@@ -119,9 +119,18 @@ def build_variant_source(
     return "".join(parts)
 
 
-def write_variant(path: Path, text: str) -> None:
+def read_text_fallback(path: Path) -> str:
+    for encoding in ("utf-8-sig", "utf-8", "gbk"):
+        try:
+            return path.read_text(encoding=encoding)
+        except UnicodeDecodeError:
+            continue
+    raise UnicodeDecodeError("real_compile_function_bisect", b"", 0, 1, f"unable to decode {path}")
+
+
+def write_variant(path: Path, text: str, encoding: str) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(text, encoding="utf-8")
+    path.write_text(text, encoding=encoding)
 
 
 def run_verify(
@@ -169,6 +178,7 @@ def main() -> int:
     parser.add_argument("--attempt-count", type=int, default=1)
     parser.add_argument("--skip-build", action="store_true")
     parser.add_argument("--skip-verify", action="store_true")
+    parser.add_argument("--output-encoding", help="encoding used for generated variant source files")
     parser.add_argument(
         "--keep-function",
         action="append",
@@ -185,7 +195,8 @@ def main() -> int:
     if not args.skip_verify and not game_exe.exists():
         raise SystemExit(f"launch.exe not found: {game_exe}")
 
-    text = source_file.read_text(encoding="utf-8")
+    output_encoding = args.output_encoding or ("gbk" if not args.skip_verify else "utf-8")
+    text = read_text_fallback(source_file)
     functions = parse_function_blocks(text)
     if len(functions) < 2:
         raise SystemExit(f"expected at least 2 functions in {source_file}")
@@ -221,7 +232,7 @@ def main() -> int:
         keep_indexes = {active_by_name[name].index for name in requested_names}
         variant_name = f"{source_file.stem}_keep_selected.cs"
         variant_path = source_out_dir / variant_name
-        write_variant(variant_path, build_variant_source(text, functions, active_indexes, keep_indexes))
+        write_variant(variant_path, build_variant_source(text, functions, active_indexes, keep_indexes), output_encoding)
         metadata["selected_keep_functions"] = requested_names
         metadata["variants"] = {
             "selected": {
@@ -236,8 +247,8 @@ def main() -> int:
         second_keep = {function.index for function in active_functions[midpoint:]}
         first_path = source_out_dir / f"{source_file.stem}_first_half.cs"
         second_path = source_out_dir / f"{source_file.stem}_second_half.cs"
-        write_variant(first_path, build_variant_source(text, functions, active_indexes, first_keep))
-        write_variant(second_path, build_variant_source(text, functions, active_indexes, second_keep))
+        write_variant(first_path, build_variant_source(text, functions, active_indexes, first_keep), output_encoding)
+        write_variant(second_path, build_variant_source(text, functions, active_indexes, second_keep), output_encoding)
         metadata["midpoint"] = midpoint
         metadata["variants"] = {
             "first_half": {

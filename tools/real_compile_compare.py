@@ -6,7 +6,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from real_compile_verify import DEFAULT_GAME_EXE, REPO_ROOT, build_bridge
+from real_compile_common import DEFAULT_GAME_EXE, REPO_ROOT, build_bridge
 
 
 def load_summary(path: Path) -> dict:

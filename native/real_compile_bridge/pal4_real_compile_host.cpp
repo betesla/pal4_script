@@ -18,7 +18,7 @@ struct Options {
     DWORD inject_delay_ms = 1500;
     bool kill_after = true;
     bool session_mode = false;
-    bool hide_window = true;
+    bool hidden_desktop = false;
 };
 
 bool FileExists(const std::wstring &path) {
@@ -55,30 +55,8 @@ UINT ConfigureErrorModeForBatch() {
     return SetErrorMode(flags);
 }
 
-struct HideWindowsContext {
-    DWORD pid = 0;
-};
-
-BOOL CALLBACK HideWindowsForPidProc(HWND hwnd, LPARAM lparam) {
-    auto *context = reinterpret_cast<HideWindowsContext *>(lparam);
-    if (context == nullptr || context->pid == 0) {
-        return TRUE;
-    }
-    DWORD window_pid = 0;
-    GetWindowThreadProcessId(hwnd, &window_pid);
-    if (window_pid != context->pid) {
-        return TRUE;
-    }
-    ShowWindow(hwnd, SW_SHOWMINNOACTIVE);
-    ShowWindowAsync(hwnd, SW_FORCEMINIMIZE);
-    SetWindowPos(hwnd, HWND_BOTTOM, 0, 0, 0, 0, SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE);
-    return TRUE;
-}
-
-void HideProcessWindows(DWORD pid) {
-    HideWindowsContext context = {};
-    context.pid = pid;
-    EnumWindows(HideWindowsForPidProc, reinterpret_cast<LPARAM>(&context));
+std::wstring MakeHiddenDesktopName() {
+    return L"CodexPal4HiddenDesktop_" + std::to_wstring(GetCurrentProcessId()) + L"_" + std::to_wstring(GetTickCount64());
 }
 
 uintptr_t GetRemoteModuleBase(DWORD pid, const wchar_t *module_name) {
@@ -236,8 +214,8 @@ bool ParseArgs(int argc, wchar_t **argv, Options *options) {
         } else if (arg == L"--session") {
             options->session_mode = true;
             options->kill_after = false;
-        } else if (arg == L"--show-window") {
-            options->hide_window = false;
+        } else if (arg == L"--hidden-desktop") {
+            options->hidden_desktop = true;
         }
     }
     options->exe_path = AbsolutePath(options->exe_path);
@@ -252,7 +230,7 @@ bool ParseArgs(int argc, wchar_t **argv, Options *options) {
 int wmain(int argc, wchar_t **argv) {
     Options options;
     if (!ParseArgs(argc, argv, &options)) {
-        std::wcerr << L"usage: pal4_real_compile_host.exe <launch.exe> <bridge.dll> <request.txt> <response.json> [--timeout-ms N] [--keep-process] [--show-window]\n";
+        std::wcerr << L"usage: pal4_real_compile_host.exe <launch.exe> <bridge.dll> <request.txt> <response.json> [--timeout-ms N] [--keep-process]\n";
         return 2;
     }
     if (!FileExists(options.exe_path)) {
@@ -277,9 +255,27 @@ int wmain(int argc, wchar_t **argv) {
 
     STARTUPINFOW si = {};
     si.cb = sizeof(si);
-    if (options.hide_window) {
+    HDESK hidden_desktop = nullptr;
+    std::wstring hidden_desktop_name;
+    std::wstring desktop_spec;
+    if (options.hidden_desktop) {
+        hidden_desktop_name = MakeHiddenDesktopName();
+        hidden_desktop = CreateDesktopW(
+            hidden_desktop_name.c_str(),
+            nullptr,
+            nullptr,
+            0,
+            GENERIC_ALL,
+            nullptr);
+        if (!hidden_desktop) {
+            SetErrorMode(previous_error_mode);
+            std::wcerr << L"CreateDesktopW failed: " << GetLastError() << L"\n";
+            return 10;
+        }
+        desktop_spec = L"WinSta0\\" + hidden_desktop_name;
+        si.lpDesktop = desktop_spec.data();
         si.dwFlags |= STARTF_USESHOWWINDOW;
-        si.wShowWindow = SW_SHOWMINNOACTIVE;
+        si.wShowWindow = SW_HIDE;
     }
     PROCESS_INFORMATION pi = {};
     std::wstring command_line = L"\"" + options.exe_path + L"\"";
@@ -295,21 +291,20 @@ int wmain(int argc, wchar_t **argv) {
             workdir.c_str(),
             &si,
             &pi)) {
+        if (hidden_desktop) {
+            CloseDesktop(hidden_desktop);
+        }
         SetErrorMode(previous_error_mode);
         std::wcerr << L"CreateProcessW failed: " << GetLastError() << L"\n";
         return 6;
     }
-    if (options.hide_window) {
-        WaitForInputIdle(pi.hProcess, 5000);
-        HideProcessWindows(pi.dwProcessId);
+    if (hidden_desktop) {
+        CloseDesktop(hidden_desktop);
     }
 
     int exit_code = 0;
     if (options.inject_delay_ms > 0) {
         Sleep(options.inject_delay_ms);
-    }
-    if (options.hide_window) {
-        HideProcessWindows(pi.dwProcessId);
     }
     const InjectResult inject = InjectDll(pi.hProcess, pi.dwProcessId, options.dll_path);
     if (!inject.ok) {
@@ -327,9 +322,6 @@ int wmain(int argc, wchar_t **argv) {
                 exit_code = 8;
                 break;
             }
-            if (options.hide_window) {
-                HideProcessWindows(pi.dwProcessId);
-            }
             Sleep(100);
         }
 
@@ -344,7 +336,7 @@ int wmain(int argc, wchar_t **argv) {
         }
     }
 
-    if (options.kill_after) {
+    if (exit_code != 0 || options.kill_after) {
         TerminateProcess(pi.hProcess, 0);
         WaitForSingleObject(pi.hProcess, 5000);
     }

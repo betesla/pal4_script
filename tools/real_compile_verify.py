@@ -2,58 +2,18 @@ from __future__ import annotations
 
 import argparse
 import json
-import subprocess
 import sys
 from pathlib import Path
 
-
-REPO_ROOT = Path(__file__).resolve().parent.parent
-DEFAULT_GAME_EXE = Path(r"I:\Games\PAL4_game\launch.exe")
-DEFAULT_OUT_DIR = REPO_ROOT / ".test_tmp" / "real_compile_bridge"
-DEFAULT_BIN_DIR = DEFAULT_OUT_DIR / "bin"
-
-
-def build_bridge() -> tuple[Path, Path]:
-    build_script = REPO_ROOT / "tools" / "build_real_compile_bridge.ps1"
-    subprocess.run(
-        [
-            "powershell",
-            "-ExecutionPolicy",
-            "Bypass",
-            "-File",
-            str(build_script),
-            "-OutDir",
-            str(Path(".test_tmp") / "real_compile_bridge" / "bin"),
-        ],
-        cwd=REPO_ROOT,
-        check=True,
-    )
-    out_dir = DEFAULT_BIN_DIR
-    return out_dir / "pal4_real_compile_host.exe", out_dir / "pal4_real_compile_bridge.dll"
-
-
-def resolve_bridge_binaries(skip_build: bool) -> tuple[Path, Path]:
-    if not skip_build:
-        return build_bridge()
-
-    host_exe = DEFAULT_BIN_DIR / "pal4_real_compile_host.exe"
-    bridge_dll = DEFAULT_BIN_DIR / "pal4_real_compile_bridge.dll"
-    if not host_exe.exists() or not bridge_dll.exists():
-        raise SystemExit(
-            f"--skip-build requested but bridge binaries are missing under {DEFAULT_BIN_DIR}"
-        )
-    return host_exe, bridge_dll
-
-
-def write_request(path: Path, values: dict[str, str]) -> None:
-    lines = [f"{key}={value}" for key, value in values.items()]
-    path.write_text("\n".join(lines) + "\n", encoding="ascii")
-
-
-def load_response_json(path: Path) -> dict:
-    raw = path.read_bytes()
-    text = raw.decode("utf-8", errors="replace")
-    return json.loads(text)
+from real_compile_common import (
+    DEFAULT_GAME_EXE,
+    DEFAULT_OUT_DIR,
+    REPO_ROOT,
+    load_response_json,
+    resolve_bridge_binaries,
+    write_request,
+)
+from real_compile_session import RealCompileSession
 
 
 def emit_json(data: dict) -> None:
@@ -61,43 +21,7 @@ def emit_json(data: dict) -> None:
     sys.stdout.write(text)
 
 
-def main() -> int:
-    parser = argparse.ArgumentParser(description="Probe original PAL4 launch.exe through an injected x86 bridge DLL.")
-    parser.add_argument(
-        "--command",
-        choices=["probe", "compile-cs-entry", "compile-cs-module", "diagnose-cs-module"],
-        default="probe",
-        help="bridge command to execute",
-    )
-    parser.add_argument("--game-exe", type=Path, default=DEFAULT_GAME_EXE)
-    parser.add_argument("--delay-ms", type=int, default=2000)
-    parser.add_argument("--timeout-ms", type=int, default=25000)
-    parser.add_argument("--force-cs-mode", action="store_true")
-    parser.add_argument("--call-script-initialize", action="store_true")
-    parser.add_argument("--cleanup-scripts", action="store_true")
-    parser.add_argument("--keep-process", action="store_true")
-    parser.add_argument("--skip-build", action="store_true", help="reuse existing bridge binaries under .test_tmp/real_compile_bridge/bin")
-    parser.add_argument("--out", type=Path, default=DEFAULT_OUT_DIR / "probe_result.json")
-    parser.add_argument("--file-path", type=Path, help="path to the source .cs file to compile")
-    parser.add_argument("--module-name", help="logical module name for compile-cs-module")
-    parser.add_argument("--script-path", help="logical script path passed into CS_CreateScriptInterpreter")
-    parser.add_argument("--script-full-path", help="logical full path passed into CS_CreateScriptInterpreter")
-    parser.add_argument("--script-name", help="entry/function name passed into CS_CreateScriptInterpreter")
-    args = parser.parse_args()
-
-    args.game_exe = args.game_exe.resolve()
-    args.out = args.out.resolve()
-
-    if not args.game_exe.exists():
-        raise SystemExit(f"launch.exe not found: {args.game_exe}")
-
-    host_exe, bridge_dll = resolve_bridge_binaries(args.skip_build)
-    args.out.parent.mkdir(parents=True, exist_ok=True)
-    request_path = (args.out.parent / f"{args.out.stem}.request.txt").resolve()
-    response_path = args.out.resolve()
-    if response_path.exists():
-        response_path.unlink()
-
+def build_request_values(args: argparse.Namespace) -> dict[str, str]:
     request_values: dict[str, str] = {
         "command": (
             "probe"
@@ -105,7 +29,11 @@ def main() -> int:
             else (
                 "compile_cs_entry"
                 if args.command == "compile-cs-entry"
-                else ("compile_cs_module" if args.command == "compile-cs-module" else "diagnose_cs_module")
+                else (
+                    "compile_cs_module"
+                    if args.command == "compile-cs-module"
+                    else ("diagnose_cs_module" if args.command == "diagnose-cs-module" else "hook_console_input")
+                )
             )
         ),
         "delay_ms": str(args.delay_ms),
@@ -140,6 +68,15 @@ def main() -> int:
             request_values["call_script_initialize"] = "1"
         if not args.cleanup_scripts:
             request_values["cleanup_scripts"] = "1"
+    return request_values
+
+
+def run_direct_request(args: argparse.Namespace, request_values: dict[str, str]) -> dict:
+    host_exe, bridge_dll = resolve_bridge_binaries(args.skip_build)
+    request_path = (args.out.parent / f"{args.out.stem}.request.txt").resolve()
+    response_path = args.out.resolve()
+    if response_path.exists():
+        response_path.unlink()
 
     write_request(request_path, request_values)
 
@@ -155,12 +92,75 @@ def main() -> int:
     if args.keep_process:
         command.append("--keep-process")
 
-    subprocess.run(command, cwd=REPO_ROOT, check=True)
+    import subprocess
 
-    data = load_response_json(response_path)
-    print(f"RESULT_FILE={response_path}")
+    subprocess.run(command, cwd=REPO_ROOT, check=True)
+    return load_response_json(response_path)
+
+
+def run_session_request(args: argparse.Namespace, request_values: dict[str, str]) -> dict:
+    session_dir = (args.out.parent / f"{args.out.stem}.session").resolve()
+    session = RealCompileSession(
+        game_exe=args.game_exe,
+        session_dir=session_dir,
+        skip_build=args.skip_build,
+        timeout_ms=args.timeout_ms,
+        startup_delay_ms=args.delay_ms,
+    )
+    try:
+        startup = session.start()
+        if request_values["command"] == "probe":
+            return startup
+        values = {key: value for key, value in request_values.items() if key not in {"request_id", "delay_ms"}}
+        data = session.execute(values, timeout_ms=args.timeout_ms)
+        data["session_start_pid"] = startup.get("pid")
+        data["startup_attempt"] = startup.get("startup_attempt")
+        data["startup_attempts_allowed"] = startup.get("startup_attempts_allowed")
+        data["startup_warmup"] = startup.get("startup_warmup")
+        return data
+    finally:
+        session.close()
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Probe original PAL4 launch.exe through an injected x86 bridge DLL.")
+    parser.add_argument(
+        "--command",
+        choices=["probe", "compile-cs-entry", "compile-cs-module", "diagnose-cs-module", "hook-console-input"],
+        default="probe",
+        help="bridge command to execute",
+    )
+    parser.add_argument("--game-exe", type=Path, default=DEFAULT_GAME_EXE)
+    parser.add_argument("--delay-ms", type=int, default=2000)
+    parser.add_argument("--timeout-ms", type=int, default=25000)
+    parser.add_argument("--force-cs-mode", action="store_true")
+    parser.add_argument("--call-script-initialize", action="store_true")
+    parser.add_argument("--cleanup-scripts", action="store_true")
+    parser.add_argument("--keep-process", action="store_true")
+    parser.add_argument("--skip-build", action="store_true", help="reuse existing bridge binaries under .test_tmp/real_compile_bridge/bin")
+    parser.add_argument("--out", type=Path, default=DEFAULT_OUT_DIR / "probe_result.json")
+    parser.add_argument("--file-path", type=Path, help="path to the source .cs file to compile")
+    parser.add_argument("--module-name", help="logical module name for compile-cs-module")
+    parser.add_argument("--script-path", help="logical script path passed into CS_CreateScriptInterpreter")
+    parser.add_argument("--script-full-path", help="logical full path passed into CS_CreateScriptInterpreter")
+    parser.add_argument("--script-name", help="entry/function name passed into CS_CreateScriptInterpreter")
+    args = parser.parse_args()
+
+    args.game_exe = args.game_exe.resolve()
+    args.out = args.out.resolve()
+
+    if not args.game_exe.exists():
+        raise SystemExit(f"launch.exe not found: {args.game_exe}")
+
+    args.out.parent.mkdir(parents=True, exist_ok=True)
+    request_values = build_request_values(args)
+    use_session = not args.keep_process
+    data = run_session_request(args, request_values) if use_session else run_direct_request(args, request_values)
+
+    args.out.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    print(f"RESULT_FILE={args.out}")
     emit_json(data)
-    return 0
+    return 0 if data.get("status") == "ok" else 1
 
 
 if __name__ == "__main__":

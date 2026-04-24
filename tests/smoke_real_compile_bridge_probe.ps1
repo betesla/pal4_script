@@ -6,8 +6,10 @@ if (!(Test-Path $gameExe)) {
     throw "launch.exe not found: $gameExe"
 }
 
+& (Join-Path $PSScriptRoot "ensure_real_compile_bridge.ps1")
+
 $outPath = Join-Path $repoRoot ".test_tmp\\real_compile_bridge\\smoke_probe_result.json"
-python .\tools\real_compile_verify.py --game-exe $gameExe --force-cs-mode --call-script-initialize --cleanup-scripts --out $outPath
+python .\tools\real_compile_verify.py --skip-build --game-exe $gameExe --force-cs-mode --call-script-initialize --cleanup-scripts --out $outPath
 
 $json = Get-Content $outPath -Raw | ConvertFrom-Json
 if ($json.status -ne "ok") {

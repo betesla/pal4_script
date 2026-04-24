@@ -25,6 +25,9 @@ if ($content -notmatch 'void Q04_Q04C_init\(\)') {
 if ($content -notmatch 'global_mvar < 50300 \|\| global_mvar > 51200 \|\| npc_a != 0') {
     throw "Q04_Q04C_init should keep the simplified outer story-state gate"
 }
+if ($content -match 'global_imm_') {
+    throw "Q04 structured output should no longer expose hidden global_imm pseudo-variables in emitted source"
+}
 if ($content -match 'if \([^\r\n]*unknown') {
     throw "Q04 structured output should not regress into unknown-filled if headers"
 }

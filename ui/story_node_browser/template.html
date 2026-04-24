@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>__TITLE__</title>
+  <style>
+__STYLE__
+  </style>
+</head>
+<body>
+  <div class="page">
+    <div class="shell">
+      <aside class="panel sidebar">
+        <div class="brand">
+          <div class="brand-kicker">PAL4 Story Flow</div>
+          <h1>剧情节点浏览器</h1>
+          <p>基于当前反编译出的剧情脚本，定位 <code>global_mvar</code> 在什么地方被改写，以及它在什么条件下被引用。</p>
+        </div>
+
+        <div class="metrics">
+          <div class="metric"><div class="metric-label">脚本文件</div><div class="metric-value" id="metric-files">-</div></div>
+          <div class="metric"><div class="metric-label">节点数量</div><div class="metric-value" id="metric-nodes">-</div></div>
+          <div class="metric"><div class="metric-label">赋值次数</div><div class="metric-value" id="metric-assignments">-</div></div>
+          <div class="metric"><div class="metric-label">条件引用</div><div class="metric-value" id="metric-conditions">-</div></div>
+        </div>
+
+        <div>
+          <label class="field-label" for="node-search">搜索节点 / 模块 / 文本</label>
+          <input id="node-search" type="search" placeholder="如：10300、Q01、青鸾峰…" />
+        </div>
+
+        <div>
+          <label class="field-label" for="module-filter">模块过滤</label>
+          <select id="module-filter"></select>
+        </div>
+
+        <div class="sidebar-note">
+          <strong>使用说明</strong><br />
+          左侧选剧情节点，右侧会显示：
+          <br />1. 哪些函数把 <code>global_mvar</code> 改成这个节点
+          <br />2. 哪些条件引用了这个节点
+          <br />3. 赋值发生时的局部条件路径和源码片段
+        </div>
+
+        <div class="node-list" id="node-list"></div>
+      </aside>
+
+      <main class="content">
+        <section class="panel hero">
+          <div class="hero-title">
+            <h2 id="selected-title">请选择一个剧情节点</h2>
+            <span class="chip" id="selected-hex">-</span>
+          </div>
+          <div class="hero-sub" id="selected-sub"></div>
+          <div class="toolbar">
+            <div>
+              <label class="field-label" for="assignment-filter">赋值过滤</label>
+              <input id="assignment-filter" type="search" placeholder="函数名、模块、片段…" />
+            </div>
+            <div>
+              <label class="field-label" for="sort-select">节点排序</label>
+              <select id="sort-select">
+                <option value="code">按剧情码</option>
+                <option value="assignments">按赋值次数</option>
+                <option value="conditions">按条件引用次数</option>
+              </select>
+            </div>
+            <div>
+              <label class="field-label" for="detail-mode">详情模式</label>
+              <select id="detail-mode">
+                <option value="all">赋值 + 条件</option>
+                <option value="assignments">仅赋值</option>
+                <option value="conditions">仅条件</option>
+              </select>
+            </div>
+            <div>
+              <label class="field-label">当前统计</label>
+              <div class="sidebar-note" id="selection-stats">-</div>
+            </div>
+          </div>
+        </section>
+
+        <section class="panel section">
+          <h3>节点视图</h3>
+          <div class="graph-shell">
+            <div class="graph-canvas-wrap">
+              <svg id="node-graph" class="node-graph" viewBox="0 0 1200 560" preserveAspectRatio="xMidYMid meet"></svg>
+              <div id="graph-empty" class="graph-empty hidden">当前节点没有解析到直接剧情跳转关系。</div>
+            </div>
+            <div class="graph-side">
+              <div class="detail-box">
+                <h4>节点关系摘要</h4>
+                <div id="graph-summary" class="graph-summary">-</div>
+              </div>
+              <div class="detail-box">
+                <h4>相关边</h4>
+                <div class="table-wrap compact-wrap">
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>方向</th>
+                        <th>对端节点</th>
+                        <th>次数</th>
+                      </tr>
+                    </thead>
+                    <tbody id="graph-edges-body"></tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section class="split">
+          <article class="panel section">
+            <h3>节点赋值点</h3>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>模块</th>
+                    <th>函数</th>
+                    <th>行号</th>
+                    <th>目标节点</th>
+                    <th>源码</th>
+                  </tr>
+                </thead>
+                <tbody id="assignments-body"></tbody>
+              </table>
+            </div>
+          </article>
+
+          <article class="panel section">
+            <h3>节点条件引用</h3>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>模块</th>
+                    <th>函数</th>
+                    <th>行号</th>
+                    <th>条件</th>
+                  </tr>
+                </thead>
+                <tbody id="conditions-body"></tbody>
+              </table>
+            </div>
+          </article>
+        </section>
+
+        <section class="split">
+          <article class="panel section">
+            <h3>详细片段</h3>
+            <div class="detail-grid" id="detail-pane">
+              <div class="empty">点击右侧表格中的一条记录，查看它的源码片段和条件路径。</div>
+            </div>
+          </article>
+
+          <article class="panel section">
+            <h3>模块覆盖概览</h3>
+            <div class="module-grid" id="module-grid"></div>
+          </article>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <script id="story-data" type="application/json">__DATA__</script>
+  <script>
+__SCRIPT__
+  </script>
+</body>
+</html>

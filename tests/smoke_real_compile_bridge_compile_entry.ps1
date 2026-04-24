@@ -6,13 +6,15 @@ if (!(Test-Path $gameExe)) {
     throw "launch.exe not found: $gameExe"
 }
 
-$sourcePath = Join-Path $repoRoot ".test_tmp\\real_compile_bridge\\compile_smoke.cs"
+$sourcePath = Join-Path $repoRoot "spec\\real_compile_smoke.cs"
 if (!(Test-Path $sourcePath)) {
     throw "compile smoke source not found: $sourcePath"
 }
 
+& (Join-Path $PSScriptRoot "ensure_real_compile_bridge.ps1")
+
 $outPath = Join-Path $repoRoot ".test_tmp\\real_compile_bridge\\smoke_compile_entry_result.json"
-python .\tools\real_compile_verify.py --command compile-cs-entry --game-exe $gameExe --file-path $sourcePath --script-path "PAL4-CompileSmoke" --script-full-path "PAL4-CompileSmoke[NewGame]" --script-name "NewGame" --out $outPath
+python .\tools\real_compile_verify.py --skip-build --command compile-cs-entry --game-exe $gameExe --file-path $sourcePath --script-path "PAL4-CompileSmoke" --script-full-path "PAL4-CompileSmoke[NewGame]" --script-name "NewGame" --out $outPath
 
 $json = Get-Content $outPath -Raw | ConvertFrom-Json
 if ($json.status -ne "ok") {

@@ -109,7 +109,7 @@ if ($content3 -notmatch 'if \(local_3 >= 10\)') {
 }
 
 $content4 = Get-Content -Raw -LiteralPath $func2004
-if ($content4 -notmatch 'while \(!\(giCheckMagicMastered\(\)\)\)') {
+if ($content4 -notmatch 'while \(!giCheckMagicMastered\(\)\)' -and $content4 -notmatch 'while \(!\(giCheckMagicMastered\(\)\)\)') {
     throw "func2004 call-driven loop missing"
 }
 if ($content4 -notmatch 'giTalk\(.*"40168"\);') {
@@ -141,7 +141,7 @@ if ($content7 -notmatch 'func7021\(1, 0, -1, -1, -1, -1, -1, -1, -1, -1\);') {
 }
 
 $content8 = Get-Content -Raw -LiteralPath $q01Music
-if ($content8 -notmatch 'if \(!\(giIsNightTime\(\)\)\)') {
+if ($content8 -notmatch 'if \(!giIsNightTime\(\)\)' -and $content8 -notmatch 'if \(!\(giIsNightTime\(\)\)\)') {
     throw "Q01_MUSIC semantic condition comment missing"
 }
 if ($content8 -notmatch 'giBGMConfigSetMusic\("P02\.mp3"\);') {
