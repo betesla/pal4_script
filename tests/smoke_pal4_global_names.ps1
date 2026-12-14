@@ -40,46 +40,46 @@ if ($LASTEXITCODE -ne 0) {
 }
 
 $content0 = Get-Content -Raw -LiteralPath $m13Func7001
-if ($content0 -notmatch 'var_wu = giPlayerCurrentGetPosX\(\);') {
+if ($content0 -notmatch 'maze_var3 = giPlayerCurrentGetPosX\(\);') {
     throw "func7001 should recover direct global assignment from giPlayerCurrentGetPosX"
 }
-if ($content0 -notmatch 'var_feng = giPlayerCurrentGetPosY\(\);') {
+if ($content0 -notmatch 'maze_var4 = giPlayerCurrentGetPosY\(\);') {
     throw "func7001 should recover direct global assignment from giPlayerCurrentGetPosY"
 }
-if ($content0 -notmatch 'var_zi = giPlayerCurrentGetPosZ\(\);') {
+if ($content0 -notmatch 'maze_var5 = giPlayerCurrentGetPosZ\(\);') {
     throw "func7001 should recover direct global assignment from giPlayerCurrentGetPosZ"
 }
 if ($content0 -match '/\* int \*/') {
-    throw "func7001 should no longer retain int placeholders for var_wu/var_feng/var_zi"
+    throw "func7001 should no longer retain int placeholders for maze_var3..maze_var5"
 }
 
 $content1 = Get-Content -Raw -LiteralPath $m12Func7001
-if ($content1 -notmatch 'if \(var_shu == 0\)') {
-    throw "func7001 global[-2] should be renamed to var_shu"
+if ($content1 -notmatch 'if \(maze_var1 == 0\)') {
+    throw "func7001 global[-2] should be renamed to maze_var1"
 }
-if ($content1 -notmatch 'var_shu = 1;') {
-    throw "func7001 should render named global assignment for var_shu"
+if ($content1 -notmatch 'maze_var1 = 1;') {
+    throw "func7001 should render named global assignment for maze_var1"
 }
 
 $content2 = Get-Content -Raw -LiteralPath $m13Func7002
-if ($content2 -notmatch 'giPlayerCurrentSetPos\(var_wu, var_feng, var_zi\);') {
-    throw "func7002 should rename global[-4..-6] to var_wu/var_feng/var_zi"
+if ($content2 -notmatch 'giPlayerCurrentSetPos\(maze_var3, maze_var4, maze_var5\);') {
+    throw "func7002 should rename global[-4..-6] to maze_var3..maze_var5"
 }
 
 $content3 = Get-Content -Raw -LiteralPath $m15Func3001
-if ($content3 -notmatch 'if \(npc_f == 0\)') {
-    throw "func3001 global[-17] should be renamed to npc_f"
+if ($content3 -notmatch 'if \(var_mo == 0\)') {
+    throw "func3001 global[-17] should be renamed to var_mo"
 }
-if ($content3 -notmatch 'npc_f = 1;') {
-    throw "func3001 should render named global assignment for npc_f"
+if ($content3 -notmatch 'var_mo = 1;') {
+    throw "func3001 should render named global assignment for var_mo"
 }
 
 $content4 = Get-Content -Raw -LiteralPath $q07Func5001
-if ($content4 -notmatch 'if \(maze_var1 != 0\)') {
-    throw "func5001 global[-39] should be renamed to maze_var1"
+if ($content4 -notmatch 'if \(var_shop025 != 0\)') {
+    throw "func5001 global[-39] should be renamed to var_shop025"
 }
-if ($content4 -notmatch 'maze_var1 = 2;') {
-    throw "func5001 should render named global assignment for maze_var1"
+if ($content4 -notmatch 'var_shop025 = 2;') {
+    throw "func5001 should render named global assignment for var_shop025"
 }
 
 Write-Host "PAL4 global variable naming smoke passed."

@@ -26,20 +26,20 @@ if ($content -notmatch 'void func1017\(\)') {
 if ($content -notmatch 'func4100\(\);') {
     throw "Q02 func1017 should keep the scripted fallback path"
 }
-if ($content -notmatch 'var_shop032 = 1;') {
-    throw "Q02 should render named global assignment for var_shop032"
+if ($content -notmatch 'npc_a = 1;') {
+    throw "Q02 should render named global assignment for npc_a"
 }
-if ($content -notmatch 'var_shop035 = 3;') {
-    throw "Q02 should render named global assignment for var_shop035 reward state"
+if ($content -notmatch 'var_shop010 = 3;') {
+    throw "Q02 should render named global assignment for var_shop010 reward state"
 }
-if ($content -notmatch 'var_shop035 = 1;') {
-    throw "Q02 should render named global assignment for var_shop035 quest accept state"
+if ($content -notmatch 'var_shop010 = 1;') {
+    throw "Q02 should render named global assignment for var_shop010 quest accept state"
 }
-if ($content -notmatch 'var_shop005 = 2;') {
-    throw "Q02 should render named global assignment for var_shop005 reward state"
+if ($content -notmatch 'var_shop031 = 2;') {
+    throw "Q02 should render named global assignment for var_shop031 reward state"
 }
-if ($content -notmatch 'var_shop005 = 1;') {
-    throw "Q02 should render named global assignment for var_shop005 quest accept state"
+if ($content -notmatch 'var_shop031 = 1;') {
+    throw "Q02 should render named global assignment for var_shop031 quest accept state"
 }
 if ($content -match 'unresolved') {
     throw "Q02 structured output should be free of unresolved markers"

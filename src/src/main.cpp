@@ -897,6 +897,7 @@ static bool vm_execute_step(ExecutionContext& ctx) {
         const std::uint32_t value = peek_u32(ctx, 1);
         write_mem32(ctx, addr, value);
         (void)pop_u32(ctx);
+        (void)pop_u32(ctx);
         break;
     }
     case 0x07:

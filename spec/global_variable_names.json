@@ -8,331 +8,331 @@
   },
   {
     "index": -2,
-    "name": "var_shu",
-    "address": "0x90DEEC",
-    "declaration": "int var_shu",
-    "init_function": "scriptInitializeVarShu"
-  },
-  {
-    "index": -3,
-    "name": "var_xia",
-    "address": "0x90DEF0",
-    "declaration": "int var_xia",
-    "init_function": "scriptInitializeVarXia"
-  },
-  {
-    "index": -4,
-    "name": "var_wu",
-    "address": "0x90DEF4",
-    "declaration": "int var_wu",
-    "init_function": "scriptInitializeVarWu"
-  },
-  {
-    "index": -5,
-    "name": "var_feng",
-    "address": "0x90DEF8",
-    "declaration": "int var_feng",
-    "init_function": "scriptInitializeVarFeng"
-  },
-  {
-    "index": -6,
-    "name": "var_zi",
-    "address": "0x90DEFC",
-    "declaration": "int var_zi",
-    "init_function": "scriptInitializeVarZi"
-  },
-  {
-    "index": -7,
-    "name": "var_mo",
-    "address": "0x90DF00",
-    "declaration": "int var_mo",
-    "init_function": "scriptInitializeVarMo"
-  },
-  {
-    "index": -8,
-    "name": "var_ming",
-    "address": "0x90DF04",
-    "declaration": "int var_ming",
-    "init_function": "scriptInitializeVarMing"
-  },
-  {
-    "index": -9,
-    "name": "var_yan",
-    "address": "0x90DF08",
-    "declaration": "int var_yan",
-    "init_function": "scriptInitializeVarYan"
-  },
-  {
-    "index": -10,
-    "name": "var_cha",
-    "address": "0x90DF0C",
-    "declaration": "int var_cha",
-    "init_function": "scriptInitializeVarCha"
-  },
-  {
-    "index": -11,
-    "name": "var_star",
-    "address": "0x90DF10",
-    "declaration": "int var_star",
-    "init_function": "scriptInitializeVarStar"
-  },
-  {
-    "index": -12,
-    "name": "npc_a",
-    "address": "0x90DF14",
-    "declaration": "int npc_a",
-    "init_function": "scriptInitializeNpcA"
-  },
-  {
-    "index": -13,
-    "name": "npc_b",
-    "address": "0x90DF18",
-    "declaration": "int npc_b",
-    "init_function": "scriptInitializeNpcB"
-  },
-  {
-    "index": -14,
-    "name": "npc_c",
-    "address": "0x90DF1C",
-    "declaration": "int npc_c",
-    "init_function": "scriptInitializeNpcC"
-  },
-  {
-    "index": -15,
-    "name": "npc_d",
-    "address": "0x90DF20",
-    "declaration": "int npc_d",
-    "init_function": "scriptInitializeNpcVariables"
-  },
-  {
-    "index": -16,
-    "name": "npc_e",
-    "address": "0x90DF24",
-    "declaration": "int npc_e",
-    "init_function": "scriptInitializeNpcE"
-  },
-  {
-    "index": -17,
-    "name": "npc_f",
-    "address": "0x90DF28",
-    "declaration": "int npc_f",
-    "init_function": "scriptInitializeNpcF"
-  },
-  {
-    "index": -18,
-    "name": "npc_g",
-    "address": "0x90DF2C",
-    "declaration": "int npc_g",
-    "init_function": "scriptInitializeNpcG"
-  },
-  {
-    "index": -19,
-    "name": "var_zhu",
-    "address": "0x90DF30",
-    "declaration": "int var_zhu",
-    "init_function": "scriptInitializeVarZhu"
-  },
-  {
-    "index": -20,
-    "name": "var_shop031",
-    "address": "0x90DF34",
-    "declaration": "int var_shop031",
-    "init_function": "scriptInitializeVarShop031"
-  },
-  {
-    "index": -21,
-    "name": "var_shop010",
-    "address": "0x90DF38",
-    "declaration": "int var_shop010",
-    "init_function": "scriptInitializeVarShop010"
-  },
-  {
-    "index": -22,
-    "name": "var_shop032",
-    "address": "0x90DF3C",
-    "declaration": "int var_shop032",
-    "init_function": "scriptInitializeVarShop032"
-  },
-  {
-    "index": -23,
-    "name": "var_shop021",
-    "address": "0x90DF40",
-    "declaration": "int var_shop021",
-    "init_function": "scriptInitializeVarShop021"
-  },
-  {
-    "index": -24,
-    "name": "var_shop012",
-    "address": "0x90DF44",
-    "declaration": "int var_shop012",
-    "init_function": "scriptRegisterIntVarShop012"
-  },
-  {
-    "index": -25,
-    "name": "var_shop034",
-    "address": "0x90DF48",
-    "declaration": "int var_shop034",
-    "init_function": "scriptRegisterIntVarShop034"
-  },
-  {
-    "index": -26,
-    "name": "var_shop037",
-    "address": "0x90DF4C",
-    "declaration": "int var_shop037",
-    "init_function": "scriptRegisterIntVarShop037"
-  },
-  {
-    "index": -27,
-    "name": "var_shop004",
-    "address": "0x90DF50",
-    "declaration": "int var_shop004",
-    "init_function": "scriptRegisterIntVarShop004"
-  },
-  {
-    "index": -28,
-    "name": "var_shop024",
-    "address": "0x90DF54",
-    "declaration": "int var_shop024",
-    "init_function": "scriptRegisterIntVarShop024"
-  },
-  {
-    "index": -29,
-    "name": "var_shop025",
-    "address": "0x90DF58",
-    "declaration": "int var_shop025",
-    "init_function": "scriptRegisterIntVarShop025"
-  },
-  {
-    "index": -30,
-    "name": "var_shop005",
-    "address": "0x90DF5C",
-    "declaration": "int var_shop005",
-    "init_function": "scriptRegisterIntVarShop005"
-  },
-  {
-    "index": -31,
-    "name": "var_shop035",
-    "address": "0x90DF60",
-    "declaration": "int var_shop035",
-    "init_function": "scriptRegisterIntVarShop035"
-  },
-  {
-    "index": -32,
-    "name": "var_shop026",
-    "address": "0x90DF64",
-    "declaration": "int var_shop026",
-    "init_function": "scriptRegisterIntVarShop026"
-  },
-  {
-    "index": -33,
-    "name": "var_shop006",
-    "address": "0x90DF68",
-    "declaration": "int var_shop006",
-    "init_function": "scriptRegisterIntVarShop006"
-  },
-  {
-    "index": -34,
-    "name": "var_shop027",
-    "address": "0x90DF6C",
-    "declaration": "int var_shop027",
-    "init_function": "scriptRegisterIntVarShop027"
-  },
-  {
-    "index": -35,
-    "name": "var_shop007",
-    "address": "0x90DF70",
-    "declaration": "int var_shop007",
-    "init_function": "scriptRegisterIntVarShop007"
-  },
-  {
-    "index": -36,
-    "name": "var_shop029",
-    "address": "0x90DF74",
-    "declaration": "int var_shop029",
-    "init_function": "scriptRegisterIntVarShop029"
-  },
-  {
-    "index": -37,
-    "name": "var_shop009",
-    "address": "0x90DF78",
-    "declaration": "int var_shop009",
-    "init_function": "scriptRegisterIntVarShop009"
-  },
-  {
-    "index": -38,
-    "name": "var_shop030",
-    "address": "0x90DF7C",
-    "declaration": "int var_shop030",
-    "init_function": "scriptRegisterIntVarShop030"
-  },
-  {
-    "index": -39,
     "name": "maze_var1",
     "address": "0x90DEC4",
     "declaration": "int maze_var1",
     "init_function": "scriptInitializeMazeVariables"
   },
   {
-    "index": -40,
+    "index": -3,
     "name": "maze_var2",
     "address": "0x90DEC8",
     "declaration": "int maze_var2",
     "init_function": "scriptInitializeMazeVar2"
   },
   {
-    "index": -41,
+    "index": -4,
     "name": "maze_var3",
     "address": "0x90DECC",
     "declaration": "int maze_var3",
     "init_function": "scriptInitializeMazeVar3"
   },
   {
-    "index": -42,
+    "index": -5,
     "name": "maze_var4",
     "address": "0x90DED0",
     "declaration": "int maze_var4",
     "init_function": "scriptInitializeMazeVar4"
   },
   {
-    "index": -43,
+    "index": -6,
     "name": "maze_var5",
     "address": "0x90DED4",
     "declaration": "int maze_var5",
     "init_function": "scriptInitializeMazeVar5"
   },
   {
-    "index": -44,
+    "index": -7,
     "name": "maze_var6",
     "address": "0x90DED8",
     "declaration": "int maze_var6",
     "init_function": "scriptInitializeMazeVar6"
   },
   {
-    "index": -45,
+    "index": -8,
     "name": "maze_var7",
     "address": "0x90DEDC",
     "declaration": "int maze_var7",
     "init_function": "scriptInitializeMazeVar7"
   },
   {
-    "index": -46,
+    "index": -9,
     "name": "maze_var8",
     "address": "0x90DEE0",
     "declaration": "int maze_var8",
     "init_function": "scriptInitializeMazeVar8"
   },
   {
-    "index": -47,
+    "index": -10,
     "name": "maze_var9",
     "address": "0x90DEE4",
     "declaration": "int maze_var9",
     "init_function": "scriptInitializeMazeVar9"
   },
   {
-    "index": -48,
+    "index": -11,
     "name": "maze_var10",
     "address": "0x90DEE8",
     "declaration": "int maze_var10",
     "init_function": "scriptInitializeMazeVar10"
+  },
+  {
+    "index": -12,
+    "name": "var_shu",
+    "address": "0x90DEEC",
+    "declaration": "int var_shu",
+    "init_function": "scriptInitializeVarShu"
+  },
+  {
+    "index": -13,
+    "name": "var_xia",
+    "address": "0x90DEF0",
+    "declaration": "int var_xia",
+    "init_function": "scriptInitializeVarXia"
+  },
+  {
+    "index": -14,
+    "name": "var_wu",
+    "address": "0x90DEF4",
+    "declaration": "int var_wu",
+    "init_function": "scriptInitializeVarWu"
+  },
+  {
+    "index": -15,
+    "name": "var_feng",
+    "address": "0x90DEF8",
+    "declaration": "int var_feng",
+    "init_function": "scriptInitializeVarFeng"
+  },
+  {
+    "index": -16,
+    "name": "var_zi",
+    "address": "0x90DEFC",
+    "declaration": "int var_zi",
+    "init_function": "scriptInitializeVarZi"
+  },
+  {
+    "index": -17,
+    "name": "var_mo",
+    "address": "0x90DF00",
+    "declaration": "int var_mo",
+    "init_function": "scriptInitializeVarMo"
+  },
+  {
+    "index": -18,
+    "name": "var_ming",
+    "address": "0x90DF04",
+    "declaration": "int var_ming",
+    "init_function": "scriptInitializeVarMing"
+  },
+  {
+    "index": -19,
+    "name": "var_yan",
+    "address": "0x90DF08",
+    "declaration": "int var_yan",
+    "init_function": "scriptInitializeVarYan"
+  },
+  {
+    "index": -20,
+    "name": "var_cha",
+    "address": "0x90DF0C",
+    "declaration": "int var_cha",
+    "init_function": "scriptInitializeVarCha"
+  },
+  {
+    "index": -21,
+    "name": "var_star",
+    "address": "0x90DF10",
+    "declaration": "int var_star",
+    "init_function": "scriptInitializeVarStar"
+  },
+  {
+    "index": -22,
+    "name": "npc_a",
+    "address": "0x90DF14",
+    "declaration": "int npc_a",
+    "init_function": "scriptInitializeNpcA"
+  },
+  {
+    "index": -23,
+    "name": "npc_b",
+    "address": "0x90DF18",
+    "declaration": "int npc_b",
+    "init_function": "scriptInitializeNpcB"
+  },
+  {
+    "index": -24,
+    "name": "npc_c",
+    "address": "0x90DF1C",
+    "declaration": "int npc_c",
+    "init_function": "scriptInitializeNpcC"
+  },
+  {
+    "index": -25,
+    "name": "npc_d",
+    "address": "0x90DF20",
+    "declaration": "int npc_d",
+    "init_function": "scriptInitializeNpcVariables"
+  },
+  {
+    "index": -26,
+    "name": "npc_e",
+    "address": "0x90DF24",
+    "declaration": "int npc_e",
+    "init_function": "scriptInitializeNpcE"
+  },
+  {
+    "index": -27,
+    "name": "npc_f",
+    "address": "0x90DF28",
+    "declaration": "int npc_f",
+    "init_function": "scriptInitializeNpcF"
+  },
+  {
+    "index": -28,
+    "name": "npc_g",
+    "address": "0x90DF2C",
+    "declaration": "int npc_g",
+    "init_function": "scriptInitializeNpcG"
+  },
+  {
+    "index": -29,
+    "name": "var_zhu",
+    "address": "0x90DF30",
+    "declaration": "int var_zhu",
+    "init_function": "scriptInitializeVarZhu"
+  },
+  {
+    "index": -30,
+    "name": "var_shop031",
+    "address": "0x90DF34",
+    "declaration": "int var_shop031",
+    "init_function": "scriptInitializeVarShop031"
+  },
+  {
+    "index": -31,
+    "name": "var_shop010",
+    "address": "0x90DF38",
+    "declaration": "int var_shop010",
+    "init_function": "scriptInitializeVarShop010"
+  },
+  {
+    "index": -32,
+    "name": "var_shop032",
+    "address": "0x90DF3C",
+    "declaration": "int var_shop032",
+    "init_function": "scriptInitializeVarShop032"
+  },
+  {
+    "index": -33,
+    "name": "var_shop021",
+    "address": "0x90DF40",
+    "declaration": "int var_shop021",
+    "init_function": "scriptInitializeVarShop021"
+  },
+  {
+    "index": -34,
+    "name": "var_shop012",
+    "address": "0x90DF44",
+    "declaration": "int var_shop012",
+    "init_function": "scriptRegisterIntVarShop012"
+  },
+  {
+    "index": -35,
+    "name": "var_shop034",
+    "address": "0x90DF48",
+    "declaration": "int var_shop034",
+    "init_function": "scriptRegisterIntVarShop034"
+  },
+  {
+    "index": -36,
+    "name": "var_shop037",
+    "address": "0x90DF4C",
+    "declaration": "int var_shop037",
+    "init_function": "scriptRegisterIntVarShop037"
+  },
+  {
+    "index": -37,
+    "name": "var_shop004",
+    "address": "0x90DF50",
+    "declaration": "int var_shop004",
+    "init_function": "scriptRegisterIntVarShop004"
+  },
+  {
+    "index": -38,
+    "name": "var_shop024",
+    "address": "0x90DF54",
+    "declaration": "int var_shop024",
+    "init_function": "scriptRegisterIntVarShop024"
+  },
+  {
+    "index": -39,
+    "name": "var_shop025",
+    "address": "0x90DF58",
+    "declaration": "int var_shop025",
+    "init_function": "scriptRegisterIntVarShop025"
+  },
+  {
+    "index": -40,
+    "name": "var_shop005",
+    "address": "0x90DF5C",
+    "declaration": "int var_shop005",
+    "init_function": "scriptRegisterIntVarShop005"
+  },
+  {
+    "index": -41,
+    "name": "var_shop035",
+    "address": "0x90DF60",
+    "declaration": "int var_shop035",
+    "init_function": "scriptRegisterIntVarShop035"
+  },
+  {
+    "index": -42,
+    "name": "var_shop026",
+    "address": "0x90DF64",
+    "declaration": "int var_shop026",
+    "init_function": "scriptRegisterIntVarShop026"
+  },
+  {
+    "index": -43,
+    "name": "var_shop006",
+    "address": "0x90DF68",
+    "declaration": "int var_shop006",
+    "init_function": "scriptRegisterIntVarShop006"
+  },
+  {
+    "index": -44,
+    "name": "var_shop027",
+    "address": "0x90DF6C",
+    "declaration": "int var_shop027",
+    "init_function": "scriptRegisterIntVarShop027"
+  },
+  {
+    "index": -45,
+    "name": "var_shop007",
+    "address": "0x90DF70",
+    "declaration": "int var_shop007",
+    "init_function": "scriptRegisterIntVarShop007"
+  },
+  {
+    "index": -46,
+    "name": "var_shop029",
+    "address": "0x90DF74",
+    "declaration": "int var_shop029",
+    "init_function": "scriptRegisterIntVarShop029"
+  },
+  {
+    "index": -47,
+    "name": "var_shop009",
+    "address": "0x90DF78",
+    "declaration": "int var_shop009",
+    "init_function": "scriptRegisterIntVarShop009"
+  },
+  {
+    "index": -48,
+    "name": "var_shop030",
+    "address": "0x90DF7C",
+    "declaration": "int var_shop030",
+    "init_function": "scriptRegisterIntVarShop030"
   }
 ]

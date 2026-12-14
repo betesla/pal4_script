@@ -32,6 +32,9 @@ NATIVE_API_SEMANTICS = REPO_ROOT / "spec" / "native_api_semantics.json"
 GLOBAL_VARIABLE_NAMES = REPO_ROOT / "spec" / "global_variable_names.json"
 PAL4_DB_JSON = REPO_ROOT / "db" / "Pal4db.json"
 
+INT_BINARY_OPERATORS = {0x17: "+", 0x18: "-", 0x19: "*", 0x1A: "/", 0x1B: "%"}
+INT_IMMEDIATE_OPERATORS = {0x65: "+", 0x66: "-", 0x6A: "*"}
+
 _GLOBAL_VARIABLE_NAME_CACHE: dict[int, str] | None = None
 
 
@@ -955,9 +958,9 @@ def infer_stable_local_aliases(
             last_return = expr_for_local(inst.imm_u16)
             store_local(inst.imm_u16, expr_literal_u32(0))
             continue
-        if inst.opcode == 0x39 or inst.opcode == 0x3A:
+        if inst.opcode in {0x05, 0x06, 0x39, 0x3A}:
             addr = pop_expr()
-            value = pop_expr()
+            value = expr_stack[-1] if inst.opcode == 0x05 and expr_stack else pop_expr()
             slot = slot_from_local_addr(addr)
             if slot is not None:
                 store_local(slot, value)
@@ -975,40 +978,21 @@ def infer_stable_local_aliases(
         if inst.opcode == 0x11:
             expr_stack.append(Expr(kind="bool", text=negate_expr(expr_text(pop_expr()))))
             continue
-        if inst.opcode == 0x17:
+        if inst.opcode in INT_BINARY_OPERATORS:
             rhs = pop_expr()
             lhs = pop_expr()
-            expr_stack.append(Expr(kind="arith", text=f"({expr_text(lhs)} + {expr_text(rhs)})"))
+            operator = INT_BINARY_OPERATORS[inst.opcode]
+            expr_stack.append(Expr(kind="arith", text=f"({expr_text(lhs)} {operator} {expr_text(rhs)})"))
             continue
-        if inst.opcode == 0x18:
-            rhs = pop_expr()
-            lhs = pop_expr()
-            expr_stack.append(Expr(kind="arith", text=f"({expr_text(lhs)} - {expr_text(rhs)})"))
+        if inst.opcode == 0x1C:
+            operand = pop_expr()
+            expr_stack.append(Expr(kind="arith", text=f"-({expr_text(operand)})"))
             continue
-        if inst.opcode == 0x19:
-            rhs = pop_expr()
-            lhs = pop_expr()
-            expr_stack.append(Expr(kind="arith", text=f"({expr_text(lhs)} * {expr_text(rhs)})"))
-            continue
-        if inst.opcode == 0x1A:
-            rhs = pop_expr()
-            lhs = pop_expr()
-            expr_stack.append(Expr(kind="arith", text=f"({expr_text(lhs)} / {expr_text(rhs)})"))
-            continue
-        if inst.opcode == 0x1B:
-            rhs = pop_expr()
-            lhs = pop_expr()
-            expr_stack.append(Expr(kind="arith", text=f"({expr_text(lhs)} % {expr_text(rhs)})"))
-            continue
-        if inst.opcode == 0x65 and inst.imm_i32 is not None:
+        if inst.opcode in INT_IMMEDIATE_OPERATORS and inst.imm_i32 is not None:
             lhs = pop_expr()
             rhs = expr_literal_i32(inst.imm_i32)
-            expr_stack.append(Expr(kind="arith", text=f"({expr_text(lhs)} + {expr_text(rhs)})"))
-            continue
-        if inst.opcode == 0x66 and inst.imm_i32 is not None:
-            lhs = pop_expr()
-            rhs = expr_literal_i32(inst.imm_i32)
-            expr_stack.append(Expr(kind="arith", text=f"({expr_text(lhs)} - {expr_text(rhs)})"))
+            operator = INT_IMMEDIATE_OPERATORS[inst.opcode]
+            expr_stack.append(Expr(kind="arith", text=f"({expr_text(lhs)} {operator} {expr_text(rhs)})"))
             continue
         if inst.opcode == 0x76 and inst.imm_u16 is not None and len(expr_stack) > inst.imm_u16:
             slot = parse_expr_slot(expr_stack[-1 - inst.imm_u16])
@@ -1058,8 +1042,17 @@ def infer_stable_local_aliases(
 def apply_stable_local_aliases_lines(lines: list[str], aliases: dict[int, str]) -> list[str]:
     if not aliases:
         return lines
+    # A reconstructed assignment materializes the local. Substituting an
+    # expression for it would replace the assignment target as well as reads.
+    assigned_slots = {
+        int(match[1])
+        for line in lines
+        if (match := re.match(r"\s*local_(\d+)\s*=(?!=)", line))
+    }
     result = list(lines)
     for slot, replacement in sorted(aliases.items(), key=lambda item: len(f"local_{item[0]}"), reverse=True):
+        if slot in assigned_slots:
+            continue
         pattern = rf"\blocal_{slot}\b"
         result = [re.sub(pattern, replacement, line) for line in result]
     return result
@@ -2397,13 +2390,13 @@ def format_symbolic_value(value: SymbolicValue, declared_type: str) -> str:
             return value.text
         return "/* double */"
     if declared_type == "int":
-        if value.kind in {"call_expr", "script_call"} and value.text is not None:
+        if value.kind in {"call_expr", "script_call", "int_expr"} and value.text is not None:
             return value.text
         if value.raw is not None:
             return str(to_signed32(value.raw))
         return "/* int */"
     if declared_type == "uint":
-        if value.kind in {"call_expr", "script_call"} and value.text is not None:
+        if value.kind in {"call_expr", "script_call", "int_expr"} and value.text is not None:
             return value.text
         if value.raw is not None:
             return str(value.raw & 0xFFFFFFFF)
@@ -2477,19 +2470,21 @@ def symbolic_source_expr(value: SymbolicValue) -> str:
     return "/* unknown */"
 
 
-def make_symbolic_unary_expr(value: SymbolicValue, operator: str) -> SymbolicValue:
+def make_symbolic_unary_expr(value: SymbolicValue, operator: str, *, kind: str = "arith_expr") -> SymbolicValue:
     operand_text = symbolic_source_expr(value)
     if operand_text == "/* unknown */":
         return SymbolicValue(kind="unknown")
-    return SymbolicValue(kind="arith_expr", text=f"{operator}({operand_text})")
+    return SymbolicValue(kind=kind, text=f"{operator}({operand_text})")
 
 
-def make_symbolic_binary_expr(lhs: SymbolicValue, rhs: SymbolicValue, operator: str) -> SymbolicValue:
+def make_symbolic_binary_expr(
+    lhs: SymbolicValue, rhs: SymbolicValue, operator: str, *, kind: str = "arith_expr"
+) -> SymbolicValue:
     lhs_text = symbolic_source_expr(lhs)
     rhs_text = symbolic_source_expr(rhs)
     if lhs_text == "/* unknown */" or rhs_text == "/* unknown */":
         return SymbolicValue(kind="unknown")
-    return SymbolicValue(kind="arith_expr", text=f"({lhs_text} {operator} {rhs_text})")
+    return SymbolicValue(kind=kind, text=f"({lhs_text} {operator} {rhs_text})")
 
 
 def coerce_symbolic_value_to_floatish(value: SymbolicValue) -> SymbolicValue:
@@ -2538,6 +2533,21 @@ def find_reg1_store_targets(instructions: list[Instruction], native_signatures: 
     return targets
 
 
+def find_integer_reference_updates(instructions: list[Instruction]) -> dict[int, int]:
+    loads = {}
+    for addr, save, load, arithmetic, restore, store in zip(
+        instructions, instructions[1:], instructions[2:], instructions[3:], instructions[4:], instructions[5:]
+    ):
+        if (
+            addr.opcode == 0x07 and addr.imm_u16 is not None
+            and save.opcode == 0x0A and load.opcode == 0x03
+            and (arithmetic.opcode in INT_BINARY_OPERATORS or arithmetic.opcode in INT_IMMEDIATE_OPERATORS)
+            and restore.opcode == 0x0B and store.opcode in {0x05, 0x06}
+        ):
+            loads[load.offset] = addr.imm_u16
+    return loads
+
+
 def reconstruct_symbolic_state(
     instructions: list[Instruction],
     current_function: FunctionInfo,
@@ -2559,6 +2569,8 @@ def reconstruct_symbolic_state(
     recent_string_slots: list[int] = []
     terminal_save_offsets: set[int] = set()
     reg1_store_targets = find_reg1_store_targets(instructions, native_signatures)
+    integer_reference_updates = find_integer_reference_updates(instructions)
+    mutable_integer_locals = set(integer_reference_updates.values())
     restore_before_exit = False
     for inst in reversed(instructions):
         if inst.opcode == 0x0D:
@@ -2643,7 +2655,11 @@ def reconstruct_symbolic_state(
         if inst.opcode == 0x03 and stack:
             top = stack[-1]
             if top.kind == "local_addr" and top.slot is not None:
-                stack[-1] = locals_map.get(top.slot, SymbolicValue(kind="unknown", slot=top.slot))
+                if inst.offset in integer_reference_updates:
+                    # In loops, use the current local, not its last static initializer.
+                    stack[-1] = SymbolicValue(kind="local", slot=top.slot, text=f"local_{top.slot}")
+                else:
+                    stack[-1] = locals_map.get(top.slot, SymbolicValue(kind="unknown", slot=top.slot))
             else:
                 stack[-1] = SymbolicValue(kind="unknown")
             continue
@@ -2654,6 +2670,26 @@ def reconstruct_symbolic_state(
 
         if inst.opcode == 0x59:
             stack.append(SymbolicValue(kind="unknown"))
+            continue
+
+        if inst.opcode in INT_BINARY_OPERATORS:
+            operands = pop_many(2)
+            if len(operands) == 2:
+                rhs, lhs = operands
+                stack.append(make_symbolic_binary_expr(lhs, rhs, INT_BINARY_OPERATORS[inst.opcode], kind="int_expr"))
+            else:
+                stack.append(SymbolicValue(kind="unknown"))
+            continue
+
+        if inst.opcode in INT_IMMEDIATE_OPERATORS and inst.imm_i32 is not None and stack:
+            immediate = SymbolicValue(kind="u32", raw=inst.imm_i32 & 0xFFFFFFFF)
+            stack[-1] = make_symbolic_binary_expr(
+                stack[-1], immediate, INT_IMMEDIATE_OPERATORS[inst.opcode], kind="int_expr"
+            )
+            continue
+
+        if inst.opcode == 0x1C and stack:
+            stack[-1] = make_symbolic_unary_expr(stack[-1], "-", kind="int_expr")
             continue
 
         if inst.opcode in {0x51, 0x52, 0x53} and stack:
@@ -2727,23 +2763,26 @@ def reconstruct_symbolic_state(
             locals_map[inst.imm_u16] = stored
             if stored.kind in {"string_obj", "string_expr"}:
                 mark_recent_string_slot(inst.imm_u16)
-            if stored.kind in {"script_call", "call_expr"} and stored.text is not None:
+            if stored.kind in {"script_call", "call_expr", "int_expr"} and stored.text is not None:
                 suppress_direct_call_line(stored.origin_offset)
                 add_annotation(inst.offset, f"    local_{inst.imm_u16} = {stored.text};")
+                locals_map[inst.imm_u16] = SymbolicValue(kind="local", slot=inst.imm_u16, text=f"local_{inst.imm_u16}")
+            elif stored.kind == "u32" and inst.imm_u16 in mutable_integer_locals:
+                add_annotation(inst.offset, f"    local_{inst.imm_u16} = {format_symbolic_value(stored, 'int')};")
                 locals_map[inst.imm_u16] = SymbolicValue(kind="local", slot=inst.imm_u16, text=f"local_{inst.imm_u16}")
             elif stored.kind == "string_lit" and stored.text is not None:
                 add_annotation(inst.offset, f"    local_{inst.imm_u16} = {markdown_quote(stored.text)};")
             continue
 
-        if inst.opcode in (0x39, 0x3A):
+        if inst.opcode in {0x05, 0x06, 0x39, 0x3A}:
             addr = stack.pop() if stack else SymbolicValue(kind="unknown")
-            value = stack.pop() if stack else SymbolicValue(kind="unknown")
+            value = stack[-1] if inst.opcode == 0x05 and stack else (stack.pop() if stack else SymbolicValue(kind="unknown"))
             if addr.kind == "local_addr" and addr.slot is not None:
                 stored = clone_symbolic_value(value, slot=addr.slot)
                 locals_map[addr.slot] = stored
                 if stored.kind in {"string_obj", "string_expr"}:
                     mark_recent_string_slot(addr.slot)
-                if stored.kind in {"script_call", "call_expr"} and stored.text is not None:
+                if stored.kind in {"script_call", "call_expr", "int_expr"} and stored.text is not None:
                     suppress_direct_call_line(stored.origin_offset)
                     add_annotation(inst.offset, f"    local_{addr.slot} = {stored.text};")
                     locals_map[addr.slot] = SymbolicValue(kind="local", slot=addr.slot, text=f"local_{addr.slot}")
@@ -3230,9 +3269,9 @@ def reconstruct_branch_condition_for_block(
             if expr_stack:
                 expr_stack[-1] = deref_expr(expr_stack[-1])
             continue
-        if inst.opcode in (0x39, 0x3A):
+        if inst.opcode in {0x05, 0x06, 0x39, 0x3A}:
             addr = pop_expr()
-            value = pop_expr()
+            value = expr_stack[-1] if inst.opcode == 0x05 and expr_stack else pop_expr()
             slot = slot_from_local_addr(addr)
             if slot is not None:
                 locals_map[slot] = value
@@ -3299,32 +3338,13 @@ def reconstruct_branch_condition_for_block(
             else:
                 expr_stack.append(Expr(kind="bool", text=f"({expr_text(operand)} <= 0)"))
             continue
-        if inst.opcode == 0x17:
+        if inst.opcode in INT_BINARY_OPERATORS:
             rhs = pop_expr()
             lhs = pop_expr()
-            expr_stack.append(Expr(kind="arith", text=f"({expr_text(lhs)} + {expr_text(rhs)})"))
+            operator = INT_BINARY_OPERATORS[inst.opcode]
+            expr_stack.append(Expr(kind="arith", text=f"({expr_text(lhs)} {operator} {expr_text(rhs)})"))
             continue
-        if inst.opcode == 0x18:
-            rhs = pop_expr()
-            lhs = pop_expr()
-            expr_stack.append(Expr(kind="arith", text=f"({expr_text(lhs)} - {expr_text(rhs)})"))
-            continue
-        if inst.opcode == 0x19:
-            rhs = pop_expr()
-            lhs = pop_expr()
-            expr_stack.append(Expr(kind="arith", text=f"({expr_text(lhs)} * {expr_text(rhs)})"))
-            continue
-        if inst.opcode == 0x1A:
-            rhs = pop_expr()
-            lhs = pop_expr()
-            expr_stack.append(Expr(kind="arith", text=f"({expr_text(lhs)} / {expr_text(rhs)})"))
-            continue
-        if inst.opcode == 0x1B:
-            rhs = pop_expr()
-            lhs = pop_expr()
-            expr_stack.append(Expr(kind="arith", text=f"({expr_text(lhs)} % {expr_text(rhs)})"))
-            continue
-        if inst.opcode == 0x45:
+        if inst.opcode in {0x1C, 0x45}:
             operand = pop_expr()
             expr_stack.append(Expr(kind="arith", text=f"-({expr_text(operand)})"))
             continue
@@ -3404,15 +3424,11 @@ def reconstruct_branch_condition_for_block(
             rhs = expr_literal_float(inst.imm_u32)
             expr_stack.append(Expr(kind="compare_result", text=f"fcmp({expr_text(lhs)}, {expr_text(rhs)})", lhs=expr_text(lhs), rhs=expr_text(rhs)))
             continue
-        if inst.opcode == 0x65 and inst.imm_i32 is not None:
+        if inst.opcode in INT_IMMEDIATE_OPERATORS and inst.imm_i32 is not None:
             lhs = pop_expr()
             rhs = expr_literal_i32(inst.imm_i32)
-            expr_stack.append(Expr(kind="arith", text=f"({expr_text(lhs)} + {expr_text(rhs)})"))
-            continue
-        if inst.opcode == 0x66 and inst.imm_i32 is not None:
-            lhs = pop_expr()
-            rhs = expr_literal_i32(inst.imm_i32)
-            expr_stack.append(Expr(kind="arith", text=f"({expr_text(lhs)} - {expr_text(rhs)})"))
+            operator = INT_IMMEDIATE_OPERATORS[inst.opcode]
+            expr_stack.append(Expr(kind="arith", text=f"({expr_text(lhs)} {operator} {expr_text(rhs)})"))
             continue
         if inst.opcode == 0x61 and inst.imm_i32 is not None:
             if inst.imm_i32 == -19:

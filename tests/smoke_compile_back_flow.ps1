@@ -31,14 +31,14 @@ $content1 = Get-Content -Raw -LiteralPath $func7002
 if ($content1 -match '/\* bool \*/') {
     throw "M10/func7002 should no longer retain the giGOBMovment bool placeholder"
 }
-if ($content1 -notmatch 'giGOBMovment\("surface01", 1\.5, 2\.0896, 1\.0, -0\.7878, false\);') {
+if ($content1 -notmatch 'giGOBMovment\("surface01", 1\.5, 2\.089600086, \(40\.236199999999997 \+ \(40\.0 \* 1\.0\)\), -0\.787800014, false\);') {
     throw "M10/func7002 should recover the full giGOBMovment call after the 0x54 compact-length fix"
 }
-if ($content1 -notmatch 'giGOBScale\("surface01", 1\.0, 1\.5, true\);') {
+if ($content1 -notmatch 'giGOBScale\("surface01", \(0\.98 \+ \(0\.14 \* 1\.0\)\), 1\.5, true\);') {
     throw "M10/func7002 should recover the paired giGOBScale call after the 0x54 compact-length fix"
 }
-if ($content1 -notmatch 'if \(var_xia < 99\)') {
-    throw "M10/func7002 should recover the var_xia branch after the 0x54 compact-length fix"
+if ($content1 -notmatch 'if \(maze_var2 < 99\)') {
+    throw "M10/func7002 should recover the maze_var2 branch after the 0x54 compact-length fix"
 }
 
 $content2 = Get-Content -Raw -LiteralPath $m10InitNear

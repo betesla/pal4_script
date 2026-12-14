@@ -33,14 +33,15 @@ if (-not (Test-Path -LiteralPath $outFile)) {
     throw "near-source output was not written: $outFile"
 }
 
-$content = Get-Content -Raw -LiteralPath $outFile
+$content = Get-Content -Raw -Encoding UTF8 -LiteralPath $outFile
 if ($content -notmatch 'void NewGame\(\)') {
     throw "function header missing"
 }
-if ($content -notmatch 'giFlashOutBlack\(0\.1, true, true\);') {
+$flashCall = 'giFlashOutBlack\(0\.1(?:00000001)?, true, true\);'
+if ($content -notmatch $flashCall) {
     throw "flash call missing"
 }
-if ($content -notmatch 'giFlashOutBlack\(0\.1, true, true\); //') {
+if ($content -notmatch "$flashCall //") {
     throw "flash semantic comment missing"
 }
 if ($content -notmatch 'giPlayMovie\("1A\.bik"\);') {
@@ -59,12 +60,12 @@ if ($content -notmatch 'global_mvar = 10100;') {
     throw "global_mvar assignment missing"
 }
 
-$m10Content = Get-Content -Raw -LiteralPath $m10File
-if ($m10Content -notmatch 'giGOBMovment\("surface01", 1\.5, 2\.0896, 1\.0, -0\.7878, false\);') {
+$m10Content = Get-Content -Raw -Encoding UTF8 -LiteralPath $m10File
+if ($m10Content -notmatch 'giGOBMovment\("surface01", 1\.5, 2\.089600086, \(40\.236199999999997 \+ \(40\.0 \* 1\.0\)\), -0\.787800014, false\);') {
     throw "func7002 near-source should preserve the recovered giGOBMovment call after the 0x54 compact-length fix"
 }
-if ($m10Content -notmatch 'local_9 = func7006\(var_xia\);') {
-    throw "func7002 near-source typed call recovery missing"
+if ($m10Content -notmatch '(?s)(\w+) = \(99 - maze_var2\);.*?local_9 = func7006\(\1\);') {
+    throw "func7002 near-source formatter should consume the number of jars still missing"
 }
 if ($m10Content -notmatch 'local_7 = "酒仙翁：还少" \+ local_9 \+ "坛酒。";') {
     throw "func7002 near-source string concatenation recovery missing"

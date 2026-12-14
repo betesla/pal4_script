@@ -543,7 +543,8 @@
 
 ### 结论 40: `global[-2..-48]` 可继续按真实脚本声明名稳定命名
 - 证据函数 / 数据:
-  - `GameSystem_InitializeCoreSystems` (`0x5C2920`)
+  - 原版 1.1 的 CRT 初始化函数表 `0x89D330..0x89D3EC`
+  - `0x7E0480` 按调用顺序追加变量描述符；`0x7E0670` 按该顺序调用 `RegisterGlobalProperty`
   - `scriptInitializeMazeVariables` (`0x45D290`) 到 `scriptInitializeMazeVar10` (`0x45DDD0`)
   - `scriptInitializeVarShu` (`0x45DF10`) 到 `scriptRegisterIntVarShop030` (`0x460C10`)
   - `show_variable` / `set_variable` / `set_maze_variable`
@@ -554,16 +555,16 @@
   - `scriptInitializeVar* / scriptInitializeNpc* / scriptRegisterIntVarShop*` 系列会注册：
     - `int var_shu` ... `int var_shop030`
     - 绑定地址 `0x90DEEC` ... `0x90DF7C`
-  - `GameSystem_InitializeCoreSystems` 初始化时会维护并清零这批脚本外部变量
+  - 虚拟机按 `globalPropAddresses[-index-1]` 访问外部变量。`GameSystem_InitializeCoreSystems`（`0x5C2920`）用于重置变量的指针集合不是这个注册表，不能据其顺序推断字节码槽号。
   - `show_variable / set_variable / set_maze_variable` 也都直接访问这些地址
 - 结论含义:
   - 这批负索引不是“匿名槽位”，而是引擎真实维护的脚本外部整型变量
   - 当前仓库已把映射整理到 [global_variable_names.json](/I:/PAL4/projects/pal4_script_parser/spec/global_variable_names.json)
   - 反编译输出现在可稳定显示：
-    - `global[-2] -> var_shu`
-    - `global[-17] -> npc_f`
-    - `global[-39] -> maze_var1`
-    - `global[-48] -> maze_var10`
+    - `global[-1] -> global_mvar`
+    - `global[-2..-11] -> maze_var1..maze_var10`
+    - `global[-12..-48] -> var_shu .. var_shop030`（依实际注册顺序）
+  - 独立 CSB 样例：`M10::func7002` 访问 `-3`（`maze_var2`），`Q02` 的任务状态写入 `-31`（`var_shop010`）；旧表分别误标为 `var_xia` 和 `var_shop035`。已经导出的脚本不会随变量表自动更新。
 
 ### 结论 41: `0x54` 的 VM 长度是 `4`，compact 长度必须按 `1` 处理
 - 证据函数 / 数据:

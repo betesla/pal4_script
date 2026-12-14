@@ -169,10 +169,10 @@ $content10 = Get-Content -Raw -LiteralPath $func7006
 if ($content10 -notmatch 'string func7006\(int arg0\)') {
     throw "func7006 typed parameter signature missing"
 }
-if ($content10 -notmatch 'if \(\(arg0 % 10\) > 9\)') {
+if ($content10 -notmatch '(?s)(local_\d+) = \(arg0 % 10\);.*?if \(\1 > 9\)') {
     throw "func7006 modulo-derived condition missing"
 }
-if ($content10 -notmatch 'if \(\(arg0 / 10\) != 1\)') {
+if ($content10 -notmatch '(?s)(local_\d+) = \(arg0 / 10\);.*?if \(\1 != 1\)') {
     throw "func7006 division-derived condition missing"
 }
 if ($content10 -notmatch 'return local_4;') {
